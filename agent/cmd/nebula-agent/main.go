@@ -16,7 +16,7 @@ import (
 	"nebula-meshlight/agent/internal/selfupdate"
 )
 
-const version = "0.3.0"
+var version = "0.3.0"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
