@@ -271,7 +271,7 @@ ip addr show nebula0`}
               {t(
                 'После запуска агент сам подтянет конфигурацию и сертификат; статус виден в разделе',
               )}{' '}
-              <Link to="/peers">Peers</Link>.
+              <Link to="/peers">{t("Peer'ы")}</Link>.
             </li>
           </ul>
         </details>

@@ -195,7 +195,7 @@ export default function PeersPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Peers</h1>
+          <h1>{t("Peer'ы")}</h1>
           <p className="muted">{t('Управляемые хосты в сети {name}', { name: network.name })}</p>
         </div>
         <div className="head-actions">

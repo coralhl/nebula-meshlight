@@ -88,7 +88,7 @@ export default function GroupsPage() {
               <tr>
                 <th>{t('Имя')}</th>
                 <th>{t('Описание')}</th>
-                <th>Peers</th>
+                <th>{t("Peer'ы")}</th>
                 <th />
               </tr>
             </thead>

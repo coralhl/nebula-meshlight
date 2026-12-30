@@ -123,7 +123,7 @@ const dict: Record<string, string> = {
   'Общие': 'General',
   'Объект': 'Object',
   'Параметры control plane, секреты и пути к бинарникам': 'Control plane parameters, secrets and binary paths',
-  'Подставляется в команду enroll на странице Setup keys. Пусто — используется текущий адрес из браузера.': 'Used in the enroll command on the Setup keys page. Empty — the current browser address is used.',
+  'Подставляется в команду enroll на странице «Ключи установки». Пусто — используется текущий адрес из браузера.': 'Used in the enroll command on the Setup keys page. Empty — the current browser address is used.',
   'Поиск по действию, пользователю, объекту': 'Search by action, user, object',
   'Пользователь': 'User',
   'Группа по умолчанию': 'Default group',

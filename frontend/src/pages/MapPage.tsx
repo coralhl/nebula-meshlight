@@ -494,12 +494,12 @@ export default function MapPage() {
           </label>
         </div>
         <span className="legend map-legend">
-          <span className="legend-dot dot-peer" /> {t('peer-узел')}
-          <span className="legend-dot dot-lighthouse" /> lighthouse
-          <span className="legend-dot dot-relay" /> relay
-          <span className="legend-item legend-dash" /> discovery
-          <span className="legend-item legend-policy" /> {t('политика-связь')}
-          <span className="legend-item legend-route" /> {t('маршрут-связь')}
+          <span className="legend-dot dot-peer" /> Peer
+          <span className="legend-dot dot-lighthouse" /> Lighthouse
+          <span className="legend-dot dot-relay" /> Relay
+          <span className="legend-item legend-dash" /> Discovery
+          <span className="legend-item legend-policy" /> {t('Политика')}
+          <span className="legend-item legend-route" /> {t('Маршрут')}
         </span>
       </div>
 
@@ -511,7 +511,7 @@ export default function MapPage() {
             {map.activePeers.length === 0 ? (
               <div className="empty-state">
                 <h2>{t("В сети пока нет peer'ов")}</h2>
-                <p>{t('Подключите первый peer через Setup keys — он появится на карте.')}</p>
+                <p>{t('Подключите первый peer через «Ключи установки» — он появится на карте.')}</p>
               </div>
             ) : (
               <>
@@ -524,7 +524,7 @@ export default function MapPage() {
                     })}
                   </span>
                   <span className="map-stat">
-                    <span className="legend-dot dot-lighthouse" /> {map.lighthouses.length} lighthouse
+                    <span className="legend-dot dot-lighthouse" /> {t('Lighthouse: {count}', { count: map.lighthouses.length })}
                   </span>
                   <span className="map-stat">
                     <span className="legend-dot dot-policy" />{' '}

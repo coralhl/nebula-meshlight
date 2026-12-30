@@ -40,7 +40,7 @@ export default function CasPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Certificate Authorities</h1>
+          <h1>{t('Центры сертификации (CA)')}</h1>
           <p className="muted">{t('Ключи CA хранятся зашифрованными и не показываются')}</p>
         </div>
       </div>

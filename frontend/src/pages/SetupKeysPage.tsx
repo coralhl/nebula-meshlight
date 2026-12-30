@@ -156,7 +156,7 @@ export default function SetupKeysPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Setup keys</h1>
+          <h1>{t('Ключи установки')}</h1>
           <p className="muted">{t('Ключи для первичной привязки агентов')}</p>
         </div>
       </div>

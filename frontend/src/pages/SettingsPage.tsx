@@ -172,7 +172,7 @@ export default function SettingsPage() {
                   placeholder={window.location.origin}
                 />
                 <span className="field-hint">
-                  {t('Подставляется в команду enroll на странице Setup keys. Пусто — используется текущий адрес из браузера.')}
+                  {t('Подставляется в команду enroll на странице «Ключи установки». Пусто — используется текущий адрес из браузера.')}
                 </span>
               </label>
               <label>

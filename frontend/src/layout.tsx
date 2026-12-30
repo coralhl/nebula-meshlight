@@ -195,19 +195,19 @@ const navGroups: { title: string; adminOnly?: boolean; items: NavItem[] }[] = [
     items: [
       { to: '/', label: 'Обзор', icon: 'overview', end: true },
       { to: '/map', label: 'Карта сети', icon: 'map' },
-      { to: '/peers', label: 'Peers', icon: 'peers' },
+      { to: '/peers', label: "Peer'ы", icon: 'peers' },
     ],
   },
   {
     title: 'Доступ',
     items: [
-      { to: '/setup-keys', label: 'Setup keys', icon: 'keys' },
+      { to: '/setup-keys', label: 'Ключи установки', icon: 'keys' },
       { to: '/install', label: 'Установка', icon: 'install' },
       { to: '/certificates', label: 'Сертификаты', icon: 'certificates' },
       { to: '/groups', label: 'Группы', icon: 'groups' },
       { to: '/policies', label: 'Политики', icon: 'policies' },
       { to: '/resources', label: 'Ресурсы', icon: 'resources' },
-      { to: '/routes', label: 'Exit nodes', icon: 'routes' },
+      { to: '/routes', label: 'Exit-узлы', icon: 'routes' },
       { to: '/dns', label: 'DNS', icon: 'dns' },
     ],
   },

@@ -12,7 +12,7 @@ export default function SetupWizard() {
   const navigate = useNavigate()
   const steps = [
     { id: 0, title: t('Администратор') },
-    { id: 1, title: 'Certificate Authority' },
+    { id: 1, title: t('Центр сертификации (CA)') },
     { id: 2, title: t('Сеть') },
     { id: 3, title: 'Lighthouse' },
     { id: 4, title: t('Настройки') },
@@ -252,11 +252,11 @@ export default function SetupWizard() {
                   </div>
                   <div className="stat-card">
                     <div className="stat-value">{status.peers}</div>
-                    <div className="stat-label">Peers</div>
+                    <div className="stat-label">{t("Peer'ы")}</div>
                   </div>
                   <div className="stat-card">
                     <div className="stat-value">{status.lighthouses}</div>
-                    <div className="stat-label">Lighthouses</div>
+                    <div className="stat-label">{t('Lighthouse-узлы')}</div>
                   </div>
                 </div>
                 <div className="form-actions">

@@ -9,14 +9,14 @@ import { useI18n } from '../i18n'
 const COUNT_LABELS: [string, string][] = [
   ['cas', 'CA'],
   ['networks', 'Сети'],
-  ['peers', 'Peers'],
+  ['peers', "Peer'ы"],
   ['groups', 'Группы'],
   ['policies', 'Политики'],
-  ['routes', 'Exit nodes'],
+  ['routes', 'Exit-узлы'],
   ['dns_records', 'DNS'],
   ['resources', 'Ресурсы'],
   ['resource_groups', 'Группы ресурсов'],
-  ['setup_keys', 'Setup keys'],
+  ['setup_keys', 'Ключи установки'],
   ['users', 'Пользователи'],
   ['invitations', 'Приглашения'],
 ]

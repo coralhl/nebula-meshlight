@@ -143,7 +143,7 @@ export default function NetworksPage() {
               <th>CIDR</th>
               <th>DNS</th>
               <th>CA</th>
-              <th>Peers</th>
+              <th>{t("Peer'ы")}</th>
               <th>{t('Версия')}</th>
               <th />
             </tr>

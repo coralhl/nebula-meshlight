@@ -52,7 +52,7 @@ export default function RoutesPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Exit nodes</h1>
+          <h1>{t('Exit-узлы')}</h1>
           <p className="muted">{t('Exit node (0.0.0.0/0) через gateway peer')}</p>
         </div>
       </div>
