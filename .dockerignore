@@ -1,0 +1,12 @@
+.env
+.venv
+.git
+.gitignore
+__pycache__
+*.pyc
+.pytest_cache
+bin
+tests
+web/node_modules
+web/dist
+docs

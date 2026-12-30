@@ -1,0 +1,271 @@
+export interface Page<T> {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface User {
+  id: number
+  username: string
+  is_admin: boolean
+}
+
+export interface CA {
+  id: number
+  name: string
+  crt: string
+  fingerprint: string
+  valid_until: string | null
+  created_at: string
+}
+
+export interface Network {
+  id: number
+  name: string
+  cidr: string
+  ca_id: number
+  dns_domain: string | null
+  state_version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface Group {
+  id: number
+  network_id: number
+  name: string
+  description: string | null
+  peer_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type PeerStatus = 'pending' | 'active' | 'disabled' | 'revoked'
+
+export interface Peer {
+  id: number
+  network_id: number
+  name: string
+  ip: string
+  dns_name: string
+  public_key: string
+  group_ids: number[]
+  is_lighthouse: boolean
+  is_relay: boolean
+  lighthouse_endpoint: string | null
+  status: PeerStatus
+  last_seen: string | null
+  agent_status: string | null
+  last_error: string | null
+  agent_version: string | null
+  hostname: string | null
+  cert_fingerprint: string | null
+  valid_until: string | null
+  applied_state_version: number | null
+  applied_state_hash: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PeerLogs {
+  peer_id: number
+  lines: string[]
+}
+
+export interface SetupKey {
+  id: number
+  network_id: number
+  name: string
+  default_group_id: number | null
+  reusable: boolean
+  max_uses: number | null
+  uses: number
+  expires_at: string
+  revoked_at: string | null
+  created_at: string
+}
+
+export interface SetupKeySecret extends SetupKey {
+  key: string
+}
+
+export type PolicyProto = 'any' | 'tcp' | 'udp' | 'icmp'
+export type PolicyDestinationType = 'peer_group' | 'resource' | 'resource_group'
+
+export interface Policy {
+  id: number
+  network_id: number
+  name: string
+  description: string | null
+  enabled: boolean
+  source_group_id: number | null
+  destination_type: PolicyDestinationType
+  dest_group_id: number | null
+  resource_id: number | null
+  resource_group_id: number | null
+  proto: PolicyProto
+  ports: string[]
+  created_at: string
+  updated_at: string
+}
+
+export type ResourceKind = 'cidr' | 'ip'
+
+export interface Resource {
+  id: number
+  network_id: number
+  name: string
+  description: string | null
+  kind: ResourceKind
+  value: string
+  via_peer_id: number
+  resource_group_ids: number[]
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ResourceGroup {
+  id: number
+  network_id: number
+  name: string
+  description: string | null
+  resource_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type RouteKind = 'subnet' | 'exit'
+
+export interface Route {
+  id: number
+  network_id: number
+  name: string
+  description: string | null
+  kind: RouteKind
+  cidr: string | null
+  via_peer_id: number
+  group_ids: number[]
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface DnsRecord {
+  id: number
+  network_id: number
+  name: string
+  fqdn: string
+  peer_id: number | null
+  value: string | null
+  description: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface NetworkStatus {
+  network_id: number
+  state_version: number
+  peers: { total: number; online: number; offline: number }
+  lighthouses: { peer_id: number; name: string; online: boolean; endpoint: string }[]
+  relays: { peer_id: number; name: string; online: boolean }[]
+  dns: { domain: string | null; servers: string[] }
+}
+
+export interface SystemSettings {
+  external_url: string | null
+  default_setup_key_ttl_hours: number
+  agent_poll_interval_seconds: number
+  peer_cert_valid_days: number
+  updated_at: string
+  secret_key_source: 'env' | 'settings'
+  access_token_expire_minutes: number
+  access_token_expire_minutes_source: 'env' | 'settings'
+  nebula_bin: string
+  nebula_bin_source: 'env' | 'settings'
+  nebula_cert_bin: string
+  nebula_cert_bin_source: 'env' | 'settings'
+}
+
+export interface AuditEvent {
+  id: number
+  created_at: string
+  user_id: number | null
+  username: string | null
+  action: string
+  object_type: string
+  object_id: number | null
+  network_id: number | null
+  details: Record<string, unknown> | null
+}
+
+export interface BinaryUpdateInfo {
+  name: string
+  installed: string | null
+  latest: string | null
+  update_available: boolean
+  sha256: string | null
+  size: number | null
+  path?: string
+  download_url?: string
+  release_url?: string | null
+}
+
+export interface UpdatePeer {
+  peer_id: number
+  name: string
+  ip: string
+  network_id: number
+  agent_version: string | null
+  status: 'up_to_date' | 'outdated' | 'unknown'
+}
+
+export interface UpdatesInfo {
+  nebula: BinaryUpdateInfo
+  nebula_cert: BinaryUpdateInfo
+  nebula_agent: BinaryUpdateInfo
+  peers: {
+    total: number
+    up_to_date: number
+    outdated: number
+    unknown: number
+    items: UpdatePeer[]
+  }
+  github_error: string | null
+}
+
+export interface SetupStatus {
+  has_admin: boolean
+  has_ca: boolean
+  has_network: boolean
+  has_lighthouse: boolean
+  needs_setup: boolean
+  setup_complete: boolean
+  users: number
+  cas: number
+  networks: number
+  peers: number
+  lighthouses: number
+}
+
+export interface PeerConfig {
+  state_version: number
+  state_hash: string
+  peer: { id: number; network_id: number; name: string; ip: string }
+  nebula_config: string
+  cert: string
+  ca_crt: string
+  dns: {
+    role: string
+    domain: string | null
+    servers: string[]
+    listen: string | null
+    records: { fqdn: string; type: string; value: string }[]
+  }
+  os: {
+    resolver: { mechanism: string; domain: string; servers: string[] } | null
+    gateway: { enabled: boolean; routes: string[]; overlay_cidr: string | null }
+    exit_node: { enabled: boolean; via: string | null; exclude: string[] }
+  }
+}

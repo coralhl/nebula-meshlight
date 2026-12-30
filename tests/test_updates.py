@@ -1,0 +1,111 @@
+"""Tests for binary version/update checks."""
+
+from app import models
+from app.crud.updates import is_newer, parse_version
+from app.utils.tokens import hash_token
+
+
+def test_version_helpers():
+    assert parse_version("v1.12.0") == (1, 12, 0)
+    assert parse_version("0.2.0") == (0, 2, 0)
+    assert parse_version(None) is None
+    assert is_newer("1.13.0", "1.12.0") is True
+    assert is_newer("1.12.0", "1.12.0") is False
+    assert is_newer("1.11.0", "1.12.0") is False
+
+
+def test_updates_endpoint(client, user_headers, session_factory, monkeypatch):
+    headers = user_headers["admin"]
+    monkeypatch.setattr(
+        "app.crud.updates.fetch_latest_nebula_release",
+        lambda: ("99.0.0", None),
+    )
+    with session_factory() as session:
+        ca = models.CA(
+            name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp"
+        )
+        session.add(ca)
+        session.flush()
+        network = models.Network(
+            name="office", cidr="10.50.0.0/16", ca_id=ca.id
+        )
+        session.add(network)
+        session.flush()
+        session.add_all(
+            [
+                models.Node(
+                    name="old",
+                    ip="10.50.0.2",
+                    dns_name="old",
+                    network_id=network.id,
+                    status="active",
+                    agent_version="0.1.0",
+                ),
+                models.Node(
+                    name="new",
+                    ip="10.50.0.3",
+                    dns_name="new",
+                    network_id=network.id,
+                    status="active",
+                    agent_version="99.0.0",
+                ),
+            ]
+        )
+        session.commit()
+        network_id = network.id
+
+    resp = client.get(f"/api/v1/updates?network_id={network_id}", headers=headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["nebula"]["latest"] == "99.0.0"
+    assert body["nebula"]["update_available"] is True
+    assert body["nebula_cert"]["latest"] == "99.0.0"
+    assert body["nebula_agent"]["download_url"] == "/downloads/nebula-agent"
+    assert body["github_error"] is None
+    assert body["peers"]["total"] == 2
+    assert body["peers"]["outdated"] == 1
+    assert body["peers"]["up_to_date"] == 1
+    statuses = {item["name"]: item["status"] for item in body["peers"]["items"]}
+    assert statuses == {"old": "outdated", "new": "up_to_date"}
+
+    forbidden = client.get("/api/v1/updates", headers=user_headers["user"])
+    assert forbidden.status_code == 403
+
+
+def test_agent_updates_endpoint(client, session_factory):
+    with session_factory() as session:
+        ca = models.CA(
+            name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp"
+        )
+        session.add(ca)
+        session.flush()
+        network = models.Network(
+            name="office", cidr="10.50.0.0/16", ca_id=ca.id
+        )
+        session.add(network)
+        session.flush()
+        session.add(
+            models.Node(
+                name="laptop",
+                ip="10.50.0.2",
+                dns_name="laptop",
+                network_id=network.id,
+                status="active",
+                agent_token_hash=hash_token("nbat_updates_test"),
+            )
+        )
+        session.commit()
+
+    resp = client.get(
+        "/api/agent/v1/updates",
+        headers={"Authorization": "Bearer nbat_updates_test"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["version"]
+    assert body["sha256"]
+    assert body["size"] > 0
+    assert body["download_url"] == "/downloads/nebula-agent"
+
+    unauthorized = client.get("/api/agent/v1/updates")
+    assert unauthorized.status_code == 401

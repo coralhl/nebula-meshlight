@@ -1,0 +1,487 @@
+"""SQLAlchemy ORM models for Nebula Meshlight API (v1 schema)."""
+
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from .database import Base
+
+
+def utcnow() -> datetime:
+    """Return the current timezone-aware UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+class CA(Base):
+    """Certificate Authority for a Nebula network.
+
+    Stores the CA certificate and private key. The private key is never exposed
+    through the API.
+    """
+
+    __tablename__ = "ca"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    crt = Column(Text, nullable=False)
+    key_encrypted = Column("key", Text, nullable=False)
+    fingerprint = Column(String, nullable=True)
+    valid_until = Column(DateTime, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    nodes = relationship("Node", back_populates="ca")
+    networks = relationship("Network", back_populates="ca")
+
+
+class Network(Base):
+    """Overlay network managed by the control plane."""
+
+    __tablename__ = "networks"
+    __table_args__ = (UniqueConstraint("name", name="uq_networks_name"),)
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(64), nullable=False)
+    cidr = Column(String(43), nullable=False)
+    ca_id = Column(Integer, ForeignKey("ca.id"), nullable=False)
+    dns_domain = Column(String(253), nullable=True)
+    state_version = Column(Integer, nullable=False, default=1)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    ca = relationship("CA", back_populates="networks")
+    peers = relationship("Node", back_populates="network")
+    groups = relationship("Group", back_populates="network")
+    setup_keys = relationship("SetupKey", back_populates="network")
+    policies = relationship("Policy", back_populates="network")
+    routes = relationship("Route", back_populates="network")
+    dns_records = relationship("DnsRecord", back_populates="network")
+    resources = relationship("Resource", back_populates="network")
+    resource_groups = relationship("ResourceGroup", back_populates="network")
+
+
+class Node(Base):
+    """Managed peer (legacy nodes are kept with nullable network_id)."""
+
+    __tablename__ = "nodes"
+    __table_args__ = (
+        UniqueConstraint("network_id", "name", name="uq_nodes_network_name"),
+        UniqueConstraint("network_id", "ip", name="uq_nodes_network_ip"),
+        UniqueConstraint(
+            "network_id", "dns_name", name="uq_nodes_network_dns_name"
+        ),
+        UniqueConstraint(
+            "agent_token_hash", name="uq_nodes_agent_token_hash"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, nullable=False)
+    ip = Column(String, nullable=False)
+    cert = Column(Text, nullable=True)
+    valid_until = Column(DateTime, nullable=True)
+    ca_id = Column(Integer, ForeignKey("ca.id"), nullable=True)
+
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=True, index=True
+    )
+    public_key = Column(Text, nullable=True)
+    dns_name = Column(String(63), nullable=True)
+    is_lighthouse = Column(Boolean, nullable=False, default=False)
+    is_relay = Column(Boolean, nullable=False, default=False)
+    lighthouse_endpoint = Column(String, nullable=True)
+    cert_fingerprint = Column(String, nullable=True)
+    agent_token_hash = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="pending")
+    last_seen = Column(DateTime(timezone=True), nullable=True)
+    applied_state_hash = Column(String, nullable=True)
+    applied_state_version = Column(Integer, nullable=True)
+    agent_version = Column(String, nullable=True)
+    hostname = Column(String, nullable=True)
+    agent_status = Column(String, nullable=True)
+    last_error = Column(Text, nullable=True)
+    agent_logs = Column(JSON, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    ca = relationship("CA", back_populates="nodes")
+    network = relationship("Network", back_populates="peers")
+    groups = relationship(
+        "Group", secondary="node_groups", back_populates="peers"
+    )
+
+    @property
+    def group_ids(self) -> list[int]:
+        return sorted(group.id for group in self.groups)
+
+
+class Group(Base):
+    """Peer group used by policies, routes and setup keys."""
+
+    __tablename__ = "groups"
+    __table_args__ = (
+        UniqueConstraint("network_id", "name", name="uq_groups_network_name"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(63), nullable=False)
+    description = Column(String(255), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="groups")
+    peers = relationship(
+        "Node", secondary="node_groups", back_populates="groups"
+    )
+
+    @property
+    def peer_count(self) -> int:
+        return sum(1 for peer in self.peers if peer.status != "revoked")
+
+
+class NodeGroup(Base):
+    """Many-to-many association between peers and groups."""
+
+    __tablename__ = "node_groups"
+
+    node_id = Column(
+        Integer,
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    group_id = Column(
+        Integer,
+        ForeignKey("groups.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+
+class SetupKey(Base):
+    """One-time or reusable key used by agents during enrollment."""
+
+    __tablename__ = "setup_keys"
+    __table_args__ = (
+        UniqueConstraint(
+            "network_id", "name", name="uq_setup_keys_network_name"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(128), nullable=False)
+    key_hash = Column(String, unique=True, nullable=False)
+    default_group_id = Column(
+        Integer, ForeignKey("groups.id"), nullable=True
+    )
+    reusable = Column(Boolean, nullable=False, default=False)
+    max_uses = Column(Integer, nullable=True)
+    uses = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    network = relationship("Network", back_populates="setup_keys")
+    default_group = relationship("Group", foreign_keys=[default_group_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+class Policy(Base):
+    """Directional access policy between peer groups."""
+
+    __tablename__ = "policies"
+    __table_args__ = (
+        UniqueConstraint("network_id", "name", name="uq_policies_network_name"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(128), nullable=False)
+    description = Column(String(255), nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    source_group_id = Column(
+        Integer, ForeignKey("groups.id"), nullable=True
+    )
+    dest_group_id = Column(Integer, ForeignKey("groups.id"), nullable=True)
+    destination_type = Column(
+        String(16), nullable=False, default="peer_group"
+    )
+    resource_id = Column(Integer, ForeignKey("resources.id"), nullable=True)
+    resource_group_id = Column(
+        Integer, ForeignKey("resource_groups.id"), nullable=True
+    )
+    proto = Column(String(16), nullable=False)
+    ports = Column(JSON, nullable=False, default=list)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="policies")
+    source_group = relationship("Group", foreign_keys=[source_group_id])
+    dest_group = relationship("Group", foreign_keys=[dest_group_id])
+    resource = relationship("Resource", foreign_keys=[resource_id])
+    resource_group = relationship(
+        "ResourceGroup", foreign_keys=[resource_group_id]
+    )
+
+
+class ResourceGroup(Base):
+    """Group of resources for access policies."""
+
+    __tablename__ = "resource_groups"
+    __table_args__ = (
+        UniqueConstraint(
+            "network_id", "name", name="uq_resource_groups_network_name"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(63), nullable=False)
+    description = Column(String(255), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="resource_groups")
+    resources = relationship(
+        "Resource",
+        secondary="resource_group_members",
+        back_populates="resource_groups",
+    )
+
+    @property
+    def resource_count(self) -> int:
+        return len(self.resources)
+
+
+class Resource(Base):
+    """Subnet or single IP reachable behind a routing peer."""
+
+    __tablename__ = "resources"
+    __table_args__ = (
+        UniqueConstraint("network_id", "name", name="uq_resources_network_name"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(128), nullable=False)
+    description = Column(String(255), nullable=True)
+    kind = Column(String(16), nullable=False)
+    value = Column(String(43), nullable=False)
+    via_peer_id = Column(
+        Integer, ForeignKey("nodes.id"), nullable=False
+    )
+    enabled = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="resources")
+    via_peer = relationship("Node", foreign_keys=[via_peer_id])
+    resource_groups = relationship(
+        "ResourceGroup",
+        secondary="resource_group_members",
+        back_populates="resources",
+    )
+
+    @property
+    def resource_group_ids(self) -> list[int]:
+        return sorted(group.id for group in self.resource_groups)
+
+
+class ResourceGroupMember(Base):
+    """Many-to-many association between resources and resource groups."""
+
+    __tablename__ = "resource_group_members"
+
+    resource_id = Column(
+        Integer,
+        ForeignKey("resources.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    resource_group_id = Column(
+        Integer,
+        ForeignKey("resource_groups.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+
+class Route(Base):
+    """Subnet or exit route advertised through a gateway peer."""
+
+    __tablename__ = "routes"
+    __table_args__ = (
+        UniqueConstraint("network_id", "name", name="uq_routes_network_name"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(128), nullable=False)
+    description = Column(String(255), nullable=True)
+    kind = Column(String(16), nullable=False)
+    cidr = Column(String(43), nullable=True)
+    via_peer_id = Column(Integer, ForeignKey("nodes.id"), nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="routes")
+    via_peer = relationship("Node", foreign_keys=[via_peer_id])
+    groups = relationship("Group", secondary="route_groups")
+
+    @property
+    def group_ids(self) -> list[int]:
+        return sorted(group.id for group in self.groups)
+
+
+class RouteGroup(Base):
+    """Many-to-many association between routes and distribution groups."""
+
+    __tablename__ = "route_groups"
+
+    route_id = Column(
+        Integer,
+        ForeignKey("routes.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    group_id = Column(
+        Integer,
+        ForeignKey("groups.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+
+class DnsRecord(Base):
+    """Custom DNS record or alias inside a network DNS domain."""
+
+    __tablename__ = "dns_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "network_id", "name", name="uq_dns_records_network_name"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer, ForeignKey("networks.id"), nullable=False, index=True
+    )
+    name = Column(String(63), nullable=False)
+    peer_id = Column(Integer, ForeignKey("nodes.id"), nullable=True)
+    value = Column(String(45), nullable=True)
+    description = Column(String(255), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    network = relationship("Network", back_populates="dns_records")
+    peer = relationship("Node", foreign_keys=[peer_id])
+
+    @property
+    def fqdn(self) -> str:
+        if self.network and self.network.dns_domain:
+            return f"{self.name}.{self.network.dns_domain}"
+        return self.name
+
+
+class AuditEvent(Base):
+    """Control-plane operation log entry."""
+
+    __tablename__ = "audit_events"
+
+    id = Column(Integer, primary_key=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    username = Column(String(64), nullable=True)
+    action = Column(String(64), nullable=False, index=True)
+    object_type = Column(String(32), nullable=False)
+    object_id = Column(Integer, nullable=True)
+    network_id = Column(Integer, nullable=True, index=True)
+    details = Column(JSON, nullable=True)
+
+
+class SystemSettings(Base):
+    """Singleton control-plane settings editable from the UI."""
+
+    __tablename__ = "system_settings"
+
+    id = Column(Integer, primary_key=True)
+    external_url = Column(String(255), nullable=True)
+    default_setup_key_ttl_hours = Column(Integer, nullable=False, default=24)
+    agent_poll_interval_seconds = Column(Integer, nullable=False, default=15)
+    peer_cert_valid_days = Column(Integer, nullable=False, default=365)
+    secret_key_encrypted = Column(Text, nullable=True)
+    access_token_expire_minutes = Column(Integer, nullable=True)
+    nebula_bin = Column(String(255), nullable=True)
+    nebula_cert_bin = Column(String(255), nullable=True)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class User(Base):
+    """Control plane user account."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    username = Column(String, unique=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    is_admin = Column(Boolean, default=False)

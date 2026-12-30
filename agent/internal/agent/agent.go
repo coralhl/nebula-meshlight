@@ -1,0 +1,272 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"nebula-meshlight/agent/internal/api"
+	"nebula-meshlight/agent/internal/config"
+	"nebula-meshlight/agent/internal/dns"
+	"nebula-meshlight/agent/internal/logging"
+	"nebula-meshlight/agent/internal/nebulactl"
+	"nebula-meshlight/agent/internal/osconfig"
+	"nebula-meshlight/agent/internal/state"
+)
+
+// Agent polls desired state, applies it and reports heartbeats.
+type Agent struct {
+	Cfg      *config.AgentConfig
+	Client   *api.Client
+	Applier  *state.Applier
+	Version  string
+	Hostname string
+	Applied  config.AppliedState
+	first    bool
+
+	DNS        *dns.Manager
+	OS         *osconfig.Applier
+	Log        *logging.Logger
+	lastState  *api.State
+	lastOSHash string
+}
+
+// New builds an agent from persisted configuration.
+func New(cfg *config.AgentConfig, version string) (*Agent, error) {
+	logger, err := logging.New(logging.Config{
+		Target:    cfg.LogTarget,
+		File:      cfg.LogFile,
+		Level:     cfg.LogLevel,
+		MaxSizeMB: cfg.LogMaxSizeMB,
+		MaxFiles:  cfg.LogMaxFiles,
+	})
+	if err != nil {
+		return nil, err
+	}
+	hostname, _ := os.Hostname()
+	applied, err := config.LoadAppliedState(cfg.DataDir)
+	if err != nil {
+		_ = logger.Close()
+		return nil, err
+	}
+	var service nebulactl.Service
+	if cfg.ServiceMode == "direct" {
+		nebulaBin := cfg.NebulaBin
+		if nebulaBin == "" {
+			nebulaBin = config.DefaultNebulaBin
+		}
+		service = nebulactl.NewDirect(
+			nebulaBin,
+			filepath.Join(cfg.ConfigDir, "config.yml"),
+			cfg.DataDir,
+		)
+	} else {
+		service = nebulactl.Systemd{Unit: cfg.ServiceName}
+	}
+	applier := &state.Applier{
+		ConfigDir: cfg.ConfigDir,
+		NebulaBin: cfg.NebulaBin,
+		Service:   service,
+		Runner:    nebulactl.ExecRunner{},
+		Log:       logger,
+	}
+	dnsManager := dns.NewManager()
+	dnsManager.Log = logger
+	osApplier := osconfig.NewRoot(nebulactl.ExecRunner{}, cfg.OSRoot)
+	osApplier.Log = logger
+	return &Agent{
+		Cfg:      cfg,
+		Client:   api.New(cfg.ManagementURL, 20*time.Second),
+		Applier:  applier,
+		Version:  version,
+		Hostname: hostname,
+		Applied:  applied,
+		first:    true,
+		DNS:      dnsManager,
+		OS:       osApplier,
+		Log:      logger,
+	}, nil
+}
+
+func zeroHash() string {
+	return "sha256:" + strings.Repeat("0", 64)
+}
+
+func isFatal(err error) bool {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	if apiErr.StatusCode == 401 {
+		return true
+	}
+	return apiErr.StatusCode == 403 &&
+		(apiErr.Code == "peer_disabled" || apiErr.Code == "peer_revoked")
+}
+
+func (a *Agent) stopService() {
+	a.stopSidecars()
+	if a.Applier == nil || a.Applier.Service == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = a.Applier.Service.Stop(ctx)
+}
+
+// Step performs one state fetch/apply and heartbeat cycle.
+func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
+	ifNoneMatch := ""
+	if !a.first && a.Applied.StateHash != "" {
+		ifNoneMatch = `"` + a.Applied.StateHash + `"`
+	}
+	a.first = false
+
+	status := "ok"
+	lastError := ""
+	desired, notModified, _, err := a.Client.GetState(ctx, a.Cfg.Token, ifNoneMatch)
+	if err != nil {
+		if isFatal(err) {
+			a.Log.Error("agent authentication rejected, stopping nebula", "error", err)
+			a.stopService()
+			return 0, err
+		}
+		status = "error"
+		lastError = err.Error()
+		a.Log.Error("fetch desired state failed", "error", err)
+	} else if notModified {
+		a.Log.Debug("desired state unchanged")
+	} else if desired != nil {
+		a.Log.Info("desired state received", "state_version", desired.StateVersion, "state_hash", desired.StateHash)
+		if err := a.Applier.Apply(ctx, desired); err != nil {
+			status = "error"
+			lastError = err.Error()
+			a.Log.Error("apply desired state failed", "state_version", desired.StateVersion, "error", err)
+		} else {
+			a.Applied = config.AppliedState{
+				StateVersion: desired.StateVersion,
+				StateHash:    desired.StateHash,
+			}
+			a.lastState = desired
+			_ = config.SaveAppliedState(a.Cfg.DataDir, a.Applied)
+			a.Log.Info("desired state applied", "state_version", desired.StateVersion)
+		}
+	}
+
+	if a.lastState != nil {
+		if a.DNS != nil {
+			if err := a.DNS.Reconcile(a.lastState.DNS); err != nil {
+				if status == "ok" {
+					status = "degraded"
+				}
+				lastError = joinErrors(lastError, err.Error())
+				a.Log.Error("dns reconcile failed", "error", err)
+			}
+		}
+		if a.OS != nil && a.lastOSHash != a.lastState.StateHash {
+			if err := a.OS.Apply(ctx, a.lastState.OS); err != nil {
+				if status == "ok" {
+					status = "degraded"
+				}
+				lastError = joinErrors(lastError, err.Error())
+				a.Log.Error("os state apply failed", "error", err)
+			} else {
+				a.lastOSHash = a.lastState.StateHash
+				a.Log.Info("os state applied", "state_version", a.lastState.StateVersion)
+			}
+		}
+	}
+
+	hash := a.Applied.StateHash
+	if hash == "" {
+		hash = zeroHash()
+	}
+	hbReq := api.HeartbeatRequest{
+		AppliedStateVersion: a.Applied.StateVersion,
+		AppliedStateHash:    hash,
+		AgentVersion:        a.Version,
+		Hostname:            a.Hostname,
+		Status:              status,
+		Logs:                a.Log.Recent(),
+	}
+	if lastError != "" {
+		value := lastError
+		hbReq.LastError = &value
+	}
+
+	hb, hbErr := a.Client.Heartbeat(ctx, a.Cfg.Token, hbReq)
+	if hbErr != nil {
+		if isFatal(hbErr) {
+			a.Log.Error("heartbeat authentication rejected, stopping nebula", "error", hbErr)
+			a.stopService()
+			return 0, hbErr
+		}
+		a.Log.Error("heartbeat failed", "error", hbErr)
+		return 5 * time.Second, hbErr
+	}
+
+	poll := 15 * time.Second
+	if hb.NextPollSeconds > 0 {
+		poll = time.Duration(hb.NextPollSeconds) * time.Second
+	}
+	if hb.HasUpdate && poll > time.Second {
+		poll = time.Second
+	}
+	if (status == "error" || status == "degraded") && poll > 5*time.Second {
+		poll = 5 * time.Second
+	}
+	return poll, nil
+}
+
+func joinErrors(existing, addition string) string {
+	if existing == "" {
+		return addition
+	}
+	return existing + "; " + addition
+}
+
+func (a *Agent) stopSidecars() {
+	if a.DNS != nil {
+		a.DNS.Stop()
+	}
+}
+
+// Run loops until context cancellation or a fatal authentication error.
+func (a *Agent) Run(ctx context.Context) error {
+	defer a.stopSidecars()
+	if a.Log != nil {
+		defer a.Log.Close()
+		a.Log.Info(
+			"agent started",
+			"version", a.Version,
+			"hostname", a.Hostname,
+			"management_url", a.Cfg.ManagementURL,
+			"service_mode", a.Cfg.ServiceMode,
+			"log_target", a.Cfg.LogTarget,
+			"applied_state_version", a.Applied.StateVersion,
+		)
+	}
+	for {
+		poll, err := a.Step(ctx)
+		if err != nil {
+			if isFatal(err) {
+				a.Log.Error("agent stopped due to fatal error", "error", err)
+				return err
+			}
+			a.Log.Error("agent step failed", "error", err)
+		}
+		if poll <= 0 {
+			poll = 5 * time.Second
+		}
+		timer := time.NewTimer(poll)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}

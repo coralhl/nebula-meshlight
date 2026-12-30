@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ApiError } from '../api'
+import { currentLocale, useI18n } from '../i18n'
+
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [loading, setLoading] = useState(true)
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await fn()
+      setData(result)
+    } catch (err) {
+      setError(err)
+    } finally {
+      setLoading(false)
+    }
+  }, deps)
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  return { data, error, loading, reload, setData }
+}
+
+export function ErrorBox({ error }: { error: unknown }) {
+  if (!error) return null
+  const apiError = error instanceof ApiError ? error : null
+  const message = apiError ? apiError.message : String(error)
+  return (
+    <div className="error-box">
+      <div>{message}</div>
+      {apiError?.fields ? (
+        <ul>
+          {Object.entries(apiError.fields).map(([field, msg]) => (
+            <li key={field}>
+              <strong>{field}</strong>: {msg}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  wide?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true">
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label={t('Закрыть')}>
+            ×
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export function Loading({ text }: { text?: string }) {
+  const { t } = useI18n()
+  return <div className="muted">{text ?? t('Загрузка...')}</div>
+}
+
+export function NoNetwork() {
+  const { t } = useI18n()
+  return (
+    <div className="empty-state">
+      <h2>{t('Нет выбранной сети')}</h2>
+      <p>{t('Создайте сеть и CA в разделах «Сети» и «CA».')}</p>
+    </div>
+  )
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString(currentLocale())
+}
+
+export function groupLabel(groupId: number | null, groups: { id: number; name: string }[]): string {
+  if (groupId === null) return 'any'
+  return groups.find((g) => g.id === groupId)?.name ?? `#${groupId}`
+}

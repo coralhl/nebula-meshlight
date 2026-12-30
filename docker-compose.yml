@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nebula_meshlight}
+      POSTGRES_USER: ${POSTGRES_USER:-nebula}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-nebula} -d ${POSTGRES_DB:-nebula_meshlight}
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${APP_DATABASE_URL:-${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-nebula}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-nebula_meshlight}}}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      NEBULA_MASTER_KEY: ${NEBULA_MASTER_KEY:?set NEBULA_MASTER_KEY in .env}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      SQL_ECHO: ${SQL_ECHO:-false}
+      NEBULA_BIN: /app/bin/nebula
+      NEBULA_CERT_BIN: /app/bin/nebula-cert
+    ports:
+      - "0.0.0.0:${APP_PORT:-8300}:8300"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8300/api/setup/status', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

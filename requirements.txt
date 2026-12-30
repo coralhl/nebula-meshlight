@@ -1,0 +1,11 @@
+alembic
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+bcrypt
+cryptography
+pyjwt
+PyYAML
+python-multipart
+python-dotenv

@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+bin/
+node_modules/
+web/dist/
+ca.key
+ca.crt
+*.key
+*.pem
+*.dump
+backups/

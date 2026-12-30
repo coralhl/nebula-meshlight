@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nebula_meshlight}
+      POSTGRES_USER: ${POSTGRES_USER:-nebula}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nebula} -d ${POSTGRES_DB:-nebula_meshlight}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "${DB_BIND:-127.0.0.1}:${DB_PORT:-5433}:5432"
+
+  app:
+    image: ${APP_IMAGE:-reg.xciii.ru/coral/nebula-meshlight:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-nebula}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nebula_meshlight}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      NEBULA_MASTER_KEY: ${NEBULA_MASTER_KEY:?set NEBULA_MASTER_KEY}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      SQL_ECHO: ${SQL_ECHO:-false}
+    ports:
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8300}:8300"
+
+volumes:
+  pgdata:

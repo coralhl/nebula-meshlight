@@ -1,0 +1,212 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"nebula-meshlight/agent/internal/api"
+	"nebula-meshlight/agent/internal/config"
+	"nebula-meshlight/agent/internal/state"
+)
+
+type fakeRunner struct {
+	fail bool
+}
+
+func (f *fakeRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if f.fail {
+		return []byte("config test failed"), errors.New("exit status 1")
+	}
+	return nil, nil
+}
+
+type fakeService struct {
+	active  bool
+	actions []string
+}
+
+func (f *fakeService) IsActive(ctx context.Context) (bool, error) { return f.active, nil }
+func (f *fakeService) Start(ctx context.Context) error {
+	f.actions = append(f.actions, "start")
+	f.active = true
+	return nil
+}
+func (f *fakeService) Reload(ctx context.Context) error {
+	f.actions = append(f.actions, "reload")
+	return nil
+}
+func (f *fakeService) Restart(ctx context.Context) error {
+	f.actions = append(f.actions, "restart")
+	return nil
+}
+func (f *fakeService) Stop(ctx context.Context) error {
+	f.actions = append(f.actions, "stop")
+	f.active = false
+	return nil
+}
+
+const hashA = "sha256:" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const hashB = "sha256:" + "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+func stateJSON(hash string) string {
+	payload := map[string]interface{}{
+		"state_version": 3,
+		"state_hash":    hash,
+		"peer": map[string]interface{}{
+			"id": 7, "network_id": 1, "name": "laptop-1", "ip": "10.50.0.2",
+		},
+		"nebula_config": "pki:\n  ca: /etc/nebula/ca.crt\n  cert: /etc/nebula/node.crt\n  key: /etc/nebula/node.key\nlighthouse:\n  am_lighthouse: false\n",
+		"cert":          "CERT",
+		"ca_crt":        "CA",
+		"dns":           map[string]interface{}{"role": "disabled", "domain": nil, "servers": []string{}, "listen": nil, "records": []interface{}{}},
+		"os": map[string]interface{}{
+			"resolver":  nil,
+			"gateway":   map[string]interface{}{"enabled": false, "routes": []string{}},
+			"exit_node": map[string]interface{}{"enabled": false, "via": nil, "exclude": []string{}},
+		},
+	}
+	data, _ := json.Marshal(payload)
+	return string(data)
+}
+
+func newTestAgent(t *testing.T, serverURL string, failRunner bool, active bool) (*Agent, *fakeService, string) {
+	t.Helper()
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cfgDir, "node.key"), []byte("PRIVATE"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := &fakeService{active: active}
+	a := &Agent{
+		Cfg: &config.AgentConfig{
+			ManagementURL: serverURL,
+			Token:         "nbat_token",
+			DataDir:       dataDir,
+			ConfigDir:     cfgDir,
+			NebulaBin:     "nebula",
+		},
+		Client:  api.New(serverURL, 2*time.Second),
+		Applier: &state.Applier{ConfigDir: cfgDir, NebulaBin: "nebula", Service: svc, Runner: &fakeRunner{fail: failRunner}},
+		Version: "test", Hostname: "testhost", first: true,
+	}
+	return a, svc, cfgDir
+}
+
+func TestStepApplyAndETag(t *testing.T) {
+	var sawIfNoneMatch string
+	var heartbeats []api.HeartbeatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/state":
+			sawIfNoneMatch = r.Header.Get("If-None-Match")
+			if sawIfNoneMatch != "" {
+				w.Header().Set("ETag", sawIfNoneMatch)
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"`+hashA+`"`)
+			_, _ = w.Write([]byte(stateJSON(hashA)))
+		case "/api/agent/v1/heartbeat":
+			var req api.HeartbeatRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			heartbeats = append(heartbeats, req)
+			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	a, svc, cfgDir := newTestAgent(t, server.URL, false, false)
+	poll, err := a.Step(context.Background())
+	if err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	if poll != 15*time.Second {
+		t.Fatalf("unexpected poll: %v", poll)
+	}
+	if len(svc.actions) != 1 || svc.actions[0] != "start" {
+		t.Fatalf("expected start, got %v", svc.actions)
+	}
+	if len(heartbeats) != 1 || heartbeats[0].Status != "ok" || heartbeats[0].AppliedStateHash != hashA || heartbeats[0].AppliedStateVersion != 3 {
+		t.Fatalf("unexpected heartbeat: %+v", heartbeats)
+	}
+	if sawIfNoneMatch != "" {
+		t.Fatalf("first request must not send If-None-Match, got %q", sawIfNoneMatch)
+	}
+	if _, err := os.Stat(filepath.Join(cfgDir, "config.yml")); err != nil {
+		t.Fatalf("config was not written: %v", err)
+	}
+	applied, err := config.LoadAppliedState(a.Cfg.DataDir)
+	if err != nil || applied.StateHash != hashA {
+		t.Fatalf("applied state not persisted: %+v %v", applied, err)
+	}
+
+	poll, err = a.Step(context.Background())
+	if err != nil {
+		t.Fatalf("second step: %v", err)
+	}
+	if poll != 15*time.Second {
+		t.Fatalf("unexpected poll: %v", poll)
+	}
+	if sawIfNoneMatch != `"`+hashA+`"` {
+		t.Fatalf("expected If-None-Match with ETag, got %q", sawIfNoneMatch)
+	}
+	if len(heartbeats) != 2 || heartbeats[1].AppliedStateHash != hashA {
+		t.Fatalf("unexpected second heartbeat: %+v", heartbeats)
+	}
+}
+
+func TestStepApplyFailureReportsError(t *testing.T) {
+	var hb api.HeartbeatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/state":
+			_, _ = w.Write([]byte(stateJSON(hashB)))
+		case "/api/agent/v1/heartbeat":
+			_ = json.NewDecoder(r.Body).Decode(&hb)
+			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashB + `","has_update":true,"next_poll_seconds":15}`))
+		}
+	}))
+	defer server.Close()
+
+	a, _, _ := newTestAgent(t, server.URL, true, true)
+	poll, err := a.Step(context.Background())
+	if err != nil {
+		t.Fatalf("step should report error via heartbeat, got %v", err)
+	}
+	if poll != time.Second {
+		t.Fatalf("expected fast retry poll on has_update, got %v", poll)
+	}
+	if hb.Status != "error" || hb.LastError == nil || !strings.Contains(*hb.LastError, "config test failed") {
+		t.Fatalf("unexpected heartbeat: %+v", hb)
+	}
+	if hb.AppliedStateHash != zeroHash() || hb.AppliedStateVersion != 0 {
+		t.Fatalf("applied state should remain zero: %+v", hb)
+	}
+}
+
+func TestStepStopsServiceOnDisabledPeer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"detail":"Peer is disabled","code":"peer_disabled"}`))
+	}))
+	defer server.Close()
+
+	a, svc, _ := newTestAgent(t, server.URL, false, true)
+	_, err := a.Step(context.Background())
+	if err == nil || !isFatal(err) {
+		t.Fatalf("expected fatal error, got %v", err)
+	}
+	if len(svc.actions) != 1 || svc.actions[0] != "stop" {
+		t.Fatalf("expected service stop, got %v", svc.actions)
+	}
+}

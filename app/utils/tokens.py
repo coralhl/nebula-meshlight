@@ -1,0 +1,19 @@
+"""Opaque token generation and hashing helpers."""
+
+import hashlib
+import secrets
+
+
+def generate_setup_key() -> str:
+    """Generate a setup key in the documented nbsk_ format."""
+    return f"nbsk_{secrets.token_urlsafe(32)}"
+
+
+def generate_agent_token() -> str:
+    """Generate an opaque agent authentication token."""
+    return f"nbat_{secrets.token_urlsafe(32)}"
+
+
+def hash_token(token: str) -> str:
+    """Return the SHA-256 hex digest used to store tokens."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

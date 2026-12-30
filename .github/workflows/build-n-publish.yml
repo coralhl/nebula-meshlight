@@ -1,0 +1,49 @@
+name: build and publish
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: nebula-meshlight
+  IMAGE_TAG: "latest"
+  IMAGE_PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+
+      - name: Build and push image
+        id: build_image_multiplatform
+        # Pinned to a commit: the action has no release tags
+        uses: coralhl/buildah-action@01c17028be4c5a4429ada8abba427914d5860c40
+        with:
+          dockerfile: Dockerfile
+          image: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          tags: ${{ env.IMAGE_TAG }} ${{ github.sha }}
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+          push: true
+          registry: ${{ env.REGISTRY }}
+          registry_username: ${{ secrets.DOCKERHUB_USERNAME }}
+          registry_password: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+      - name: Copy from Docker Hub to private registry (latest)
+        uses: coralhl/skopeo-action@08f6e2f68b5ae8346cda0224144b193018ad61ba
+        with:
+          source: docker://${{ env.REGISTRY }}/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          target: docker://${{ secrets.PRIV_REG }}/${{ secrets.PRIV_REG_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          source_username: ${{ secrets.DOCKERHUB_USERNAME }}
+          source_password: ${{ secrets.DOCKERHUB_PASSWORD }}
+          target_username: ${{ secrets.PRIV_REG_USERNAME }}
+          target_password: ${{ secrets.PRIV_REG_PASSWORD }}
