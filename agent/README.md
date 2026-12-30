@@ -37,7 +37,7 @@ nebula-agent run --data-dir /var/lib/nebula-agent
 
 ## Docker
 
-Образ публикуется в Docker Hub как `coralhl/nebula-agent` для `linux/amd64` и `linux/arm64`. Внутри уже есть `nebula`, `nebula-cert` и агент.
+Образ публикуется в Docker Hub как `coralhl/nebula-meshlight-agent` для `linux/amd64` и `linux/arm64`. Внутри уже есть `nebula`, `nebula-cert` и агент.
 
 Пример `deploy/agent/compose.yaml`:
 

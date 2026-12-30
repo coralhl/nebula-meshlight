@@ -29,7 +29,7 @@ docker compose run --rm nebula-agent enroll \
 docker compose up -d
 ```
 
-Образ `coralhl/nebula-agent` (linux/amd64, linux/arm64) содержит `nebula-agent`, `nebula` и `nebula-cert`. Используется `network_mode: host`, `/dev/net/tun`, `NET_ADMIN`, `NET_RAW`, bind-каталоги `data` и `config`. Для lighthouse пробросьте UDP 4242.
+Образ `coralhl/nebula-meshlight-agent` (linux/amd64, linux/arm64) содержит `nebula-agent`, `nebula` и `nebula-cert`. Используется `network_mode: host`, `/dev/net/tun`, `NET_ADMIN`, `NET_RAW`, bind-каталоги `data` и `config`. Для lighthouse пробросьте UDP 4242.
 
 **Windows:**
 

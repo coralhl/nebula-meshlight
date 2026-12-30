@@ -8,7 +8,7 @@
 #    docker compose -f compose.yaml up -d
 services:
   nebula-agent:
-    image: coralhl/nebula-agent:latest
+    image: coralhl/nebula-meshlight-agent:latest
     restart: unless-stopped
     network_mode: host
     cap_add:
