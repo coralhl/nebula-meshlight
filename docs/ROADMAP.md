@@ -46,7 +46,7 @@
 - Двухшаговый логин (`mfa_required` + pending-token → `/api/auth/2fa/verify`), recovery codes.
 - Step-up reauth (короткоживущий токен) для удаления сети/CA, отзыва peer, ротации токена, смены секретов, export/import.
 
-## 3.5. Зашифрованный экспорт/импорт инстанса (реализовано, выкатывается)
+## 3.5. Зашифрованный экспорт/импорт инстанса (готово)
 
 - Архив: `manifest.json`, `data/*.json`, CA-сертификат и расшифрованные ключи CA.
 - Шифрование passphrase → scrypt → AES-256-GCM (`cryptography`), passphrase не логируется.
@@ -64,7 +64,7 @@
 
 1. `v0.4.0`: 3.1 + 3.2 + 3.3 (backward-compatible backend + новый агент) — готово.
 2. 3.4a RBAC/приглашения → 3.4b TOTP/reauth — готово.
-3. 3.5 Backup/export/import — готово (выкатывается).
+3. 3.5 Backup/export/import — готово.
 4. 3.7a Docker/Windows headless — готово (`v0.5.0`).
 5. 3.7b GUI-компаньон (Fyne) — следующее.
 6. 3.6 Signed releases + staged rollout (включая Windows self-update).
