@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-nebula}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
-      - pgdata:/var/lib/postgresql
+      - ${DB_DATA_PATH:-/mnt/nvme/databases/nebula-meshlight}:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nebula} -d ${POSTGRES_DB:-nebula_meshlight}"]
       interval: 5s
@@ -43,16 +43,13 @@ services:
       - /dev/net/tun:/dev/net/tun
     entrypoint: ["/app/bin/nebula-agent"]
     command: ["run", "--data-dir", "/var/lib/nebula-agent"]
+    healthcheck:
+      disable: true
     depends_on:
       app:
         condition: service_started
     volumes:
-      - lighthouse_data:/var/lib/nebula-agent
-      - lighthouse_config:/etc/nebula
+      - ${LIGHTHOUSE_DATA_PATH:-/mnt/nvme/appdata/nebula-meshlight/lighthouse/data}:/var/lib/nebula-agent
+      - ${LIGHTHOUSE_CONFIG_PATH:-/mnt/nvme/appdata/nebula-meshlight/lighthouse/config}:/etc/nebula
     ports:
       - "${LH_BIND:-0.0.0.0}:${LH_PORT:-4243}:4242/udp"
-
-volumes:
-  pgdata:
-  lighthouse_data:
-  lighthouse_config:
