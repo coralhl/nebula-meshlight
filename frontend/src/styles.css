@@ -2076,3 +2076,70 @@ input[type='checkbox'] {
     flex: none;
   }
 }
+
+/* ---------- Compact table row menu ---------- */
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.actions-compact {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-menu-btn {
+  font-size: 20px;
+  width: 30px;
+  height: 30px;
+}
+
+.row-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.row-menu {
+  position: fixed;
+  z-index: 41;
+  width: 220px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+
+.row-menu-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.row-menu-item:hover,
+.row-menu-item:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.row-menu-item.danger {
+  color: var(--danger);
+}
+
+.row-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border);
+}

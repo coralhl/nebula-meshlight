@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../api'
 import type {
@@ -24,6 +24,28 @@ import {
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
 import { StepUpCancelled, useStepUp } from '../stepup'
+
+function formatShortDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${String(date.getFullYear()).slice(-2)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function peerStatusLabel(peer: Peer, t: (key: string) => string): string {
+  if (peer.status === 'active') return presenceLabel(peer.presence, t)
+  if (peer.status === 'disabled') return t('Отключён')
+  if (peer.status === 'revoked') return t('Отозван')
+  if (peer.status === 'pending') return t('Ожидает')
+  return peer.status
+}
+
+function peerStatusTone(peer: Peer): string {
+  if (peer.status === 'active') return presenceBadgeClass(peer.presence)
+  if (peer.status === 'pending') return 'warn'
+  return 'off'
+}
 
 export default function PeersPage() {
   const { network } = useOutletContext<LayoutContext>()
@@ -66,8 +88,26 @@ export default function PeersPage() {
   const [tokenPeer, setTokenPeer] = useState<{ peer: Peer; token: string } | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ peer: Peer; top: number; left: number } | null>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menu])
 
   if (!network) return <NoNetwork />
+
+  function openActionMenu(peer: Peer, event: MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const width = 220
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+    const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 360))
+    setMenu({ peer, top, left })
+  }
 
   async function runAction(action: () => Promise<unknown>, successMessage?: string) {
     setActionError(null)
@@ -179,15 +219,15 @@ export default function PeersPage() {
           />
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">{t('Все статусы')}</option>
-            <option value="active">active</option>
-            <option value="disabled">disabled</option>
-            <option value="revoked">revoked</option>
-            <option value="pending">pending</option>
+            <option value="active">{t('активен')}</option>
+            <option value="disabled">{t('Отключён')}</option>
+            <option value="revoked">{t('Отозван')}</option>
+            <option value="pending">{t('Ожидает')}</option>
           </select>
           <select value={osFilter} onChange={(e) => setOsFilter(e.target.value)}>
             <option value="">{t('Все ОС')}</option>
-            <option value="linux">linux</option>
-            <option value="windows">windows</option>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows</option>
             <option value="unknown">{t('неизвестно')}</option>
           </select>
         </div>
@@ -199,13 +239,11 @@ export default function PeersPage() {
               <thead>
                 <tr>
                   <th>{t('Имя')}</th>
-                  <th>{t('Сеть')}</th>
                   <th>IP</th>
-                  <th>DNS</th>
                   <th>{t('Группы')}</th>
                   <th>{t('Роли')}</th>
                   <th>{t('Статус')}</th>
-                  <th>Last seen</th>
+                  <th>{t('Последняя активность')}</th>
                   <th>{t('Сертификат')}</th>
                   <th />
                 </tr>
@@ -217,6 +255,7 @@ export default function PeersPage() {
                       <button className="link-btn" onClick={() => setCardPeer(peer)}>
                         {peer.name}
                       </button>
+                      <div className="muted small mono">{peer.dns_name}</div>
                       {peer.last_error ? (
                         <div className="error-inline small" title={peer.last_error}>
                           {peer.agent_status || 'error'}: {peer.last_error.slice(0, 80)}
@@ -231,9 +270,7 @@ export default function PeersPage() {
                         </div>
                       ) : null}
                     </td>
-                    <td>{network.name}</td>
-                    <td className="mono">{peer.ip}</td>
-                    <td className="mono">{peer.dns_name}</td>
+                    <td className="mono nowrap">{peer.ip}</td>
                     <td>
                       {peer.group_ids.length === 0
                         ? '—'
@@ -248,107 +285,41 @@ export default function PeersPage() {
                     <td>
                       {peer.is_lighthouse ? <span className="badge">lighthouse</span> : null}
                       {peer.is_relay ? <span className="badge">relay</span> : null}
+                      {!peer.is_lighthouse && !peer.is_relay ? '—' : null}
                     </td>
                     <td>
-                      <span className={`badge badge-${peer.status === 'active' ? 'ok' : 'off'}`}>
-                        {peer.status}
-                      </span>{' '}
-                      {peer.status === 'active' ? (
-                        <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
-                          {presenceLabel(peer.presence, t)}
-                        </span>
-                      ) : null}
+                      <span className={`badge badge-${peerStatusTone(peer)}`}>
+                        {peerStatusLabel(peer, t)}
+                      </span>
                       {peer.os ? (
-                        <>
-                          {' '}
-                          <span className="badge" title={[peer.os_version, peer.kernel_version].filter(Boolean).join(' · ')}>
-                            {peer.os}{peer.arch ? `/${peer.arch}` : ''}
-                          </span>
-                        </>
+                        <div
+                          className="muted small mono"
+                          title={[peer.os_version, peer.kernel_version].filter(Boolean).join(' · ')}
+                        >
+                          {peer.os}{peer.arch ? `/${peer.arch}` : ''}
+                        </div>
                       ) : null}
                     </td>
-                    <td className="small">{formatDate(peer.last_seen)}</td>
-                    <td className="small">{formatDate(peer.valid_until)}</td>
-                    <td className="actions">
+                    <td className="small nowrap" title={formatDate(peer.last_seen)}>
+                      {formatShortDate(peer.last_seen)}
+                    </td>
+                    <td className="small nowrap" title={formatDate(peer.valid_until)}>
+                      {formatShortDate(peer.valid_until)}
+                    </td>
+                    <td className="actions actions-compact">
                       <button className="btn btn-sm" onClick={() => setCardPeer(peer)}>
                         {t('Карточка')}
                       </button>
-                      <button className="btn btn-sm" onClick={() => setEditing(peer)}>
-                        {t('Изменить')}
+                      <button
+                        className="icon-btn row-menu-btn"
+                        aria-label={t('Действия')}
+                        title={t('Действия')}
+                        aria-haspopup="menu"
+                        aria-expanded={menu?.peer.id === peer.id}
+                        onClick={(event) => openActionMenu(peer, event)}
+                      >
+                        ⋮
                       </button>
-                      <button className="btn btn-sm" onClick={() => setConfigPeer(peer)}>
-                        {t('Конфиг')}
-                      </button>
-                      <button className="btn btn-sm" onClick={() => setLogsPeer(peer)}>
-                        {t('Логи')}
-                      </button>
-                      {peer.status === 'active' ? (
-                        <button
-                          className="btn btn-sm"
-                          onClick={() =>
-                            void runAction(
-                              () => api.disablePeer(network.id, peer.id),
-                              t('Peer {name} отключён', { name: peer.name }),
-                            )
-                          }
-                        >
-                          {t('Отключить')}
-                        </button>
-                      ) : null}
-                      {peer.status === 'disabled' ? (
-                        <button
-                          className="btn btn-sm"
-                          onClick={() =>
-                            void runAction(
-                              () => api.enablePeer(network.id, peer.id),
-                              t('Peer {name} включён', { name: peer.name }),
-                            )
-                          }
-                        >
-                          {t('Включить')}
-                        </button>
-                      ) : null}
-                      {peer.status === 'revoked' ? (
-                        <button
-                          className="btn btn-sm btn-danger"
-                          onClick={() => void purge(peer)}
-                        >
-                          {t('Удалить навсегда')}
-                        </button>
-                      ) : null}
-                      {peer.status !== 'revoked' ? (
-                        <>
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  t(
-                                    'Перевыпустить сертификат для {name}? Агент получит новый сертификат при следующем опросе.',
-                                    { name: peer.name },
-                                  ),
-                                )
-                              ) {
-                                void runAction(
-                                  () => api.reissuePeerCert(network.id, peer.id),
-                                  t('Сертификат {name} перевыпущен', { name: peer.name }),
-                                )
-                              }
-                            }}
-                          >
-                            {t('Сертификат')}
-                          </button>
-                          <button className="btn btn-sm" onClick={() => void rotate(peer)}>
-                            {t('Токен')}
-                          </button>
-                          <button
-                            className="btn btn-sm btn-danger"
-                            onClick={() => void revoke(peer)}
-                          >
-                            {t('Отозвать')}
-                          </button>
-                        </>
-                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -357,6 +328,161 @@ export default function PeersPage() {
           </div>
         )}
       </div>
+
+      {menu ? (
+        <>
+          <div className="row-menu-backdrop" onClick={() => setMenu(null)} />
+          <div
+            className="row-menu"
+            role="menu"
+            aria-label={t('Действия')}
+            style={{ top: menu.top, left: menu.left }}
+          >
+            <button
+              className="row-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const peer = menu.peer
+                setMenu(null)
+                setCardPeer(peer)
+              }}
+            >
+              {t('Карточка')}
+            </button>
+            <button
+              className="row-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const peer = menu.peer
+                setMenu(null)
+                setEditing(peer)
+              }}
+            >
+              {t('Изменить')}
+            </button>
+            <button
+              className="row-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const peer = menu.peer
+                setMenu(null)
+                setConfigPeer(peer)
+              }}
+            >
+              {t('Конфиг')}
+            </button>
+            <button
+              className="row-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const peer = menu.peer
+                setMenu(null)
+                setLogsPeer(peer)
+              }}
+            >
+              {t('Логи')}
+            </button>
+            {menu.peer.status !== 'revoked' ? (
+              <>
+                <div className="row-menu-sep" />
+                {menu.peer.status === 'active' ? (
+                  <button
+                    className="row-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      const peer = menu.peer
+                      setMenu(null)
+                      void runAction(
+                        () => api.disablePeer(network.id, peer.id),
+                        t('Peer {name} отключён', { name: peer.name }),
+                      )
+                    }}
+                  >
+                    {t('Отключить')}
+                  </button>
+                ) : null}
+                {menu.peer.status === 'disabled' ? (
+                  <button
+                    className="row-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      const peer = menu.peer
+                      setMenu(null)
+                      void runAction(
+                        () => api.enablePeer(network.id, peer.id),
+                        t('Peer {name} включён', { name: peer.name }),
+                      )
+                    }}
+                  >
+                    {t('Включить')}
+                  </button>
+                ) : null}
+                <button
+                  className="row-menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    const peer = menu.peer
+                    setMenu(null)
+                    if (
+                      window.confirm(
+                        t(
+                          'Перевыпустить сертификат для {name}? Агент получит новый сертификат при следующем опросе.',
+                          { name: peer.name },
+                        ),
+                      )
+                    ) {
+                      void runAction(
+                        () => api.reissuePeerCert(network.id, peer.id),
+                        t('Сертификат {name} перевыпущен', { name: peer.name }),
+                      )
+                    }
+                  }}
+                >
+                  {t('Сертификат')}
+                </button>
+                <button
+                  className="row-menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    const peer = menu.peer
+                    setMenu(null)
+                    void rotate(peer)
+                  }}
+                >
+                  {t('Токен')}
+                </button>
+                <div className="row-menu-sep" />
+                <button
+                  className="row-menu-item danger"
+                  role="menuitem"
+                  onClick={() => {
+                    const peer = menu.peer
+                    setMenu(null)
+                    void revoke(peer)
+                  }}
+                >
+                  {t('Отозвать')}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="row-menu-sep" />
+                <button
+                  className="row-menu-item danger"
+                  role="menuitem"
+                  onClick={() => {
+                    const peer = menu.peer
+                    setMenu(null)
+                    void purge(peer)
+                  }}
+                >
+                  {t('Удалить навсегда')}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      ) : null}
 
       {editing ? (
         <EditPeerModal
