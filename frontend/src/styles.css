@@ -2678,3 +2678,10 @@ textarea:focus-visible {
 .settings-save-bar {
   box-shadow: var(--shadow);
 }
+.resource-group-create {
+  margin-bottom: 14px;
+}
+
+.resource-group-create[open] > summary {
+  margin-bottom: 12px;
+}

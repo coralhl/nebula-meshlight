@@ -155,7 +155,10 @@ export default function ResourcesPage() {
 
       <div className="card">
         <h2>{t('Группы ресурсов')}</h2>
-        <ResourceGroupForm networkId={network.id} onSaved={() => void reload()} />
+        <details className="create-details resource-group-create">
+          <summary>{t('Создать группу ресурсов')}</summary>
+          <ResourceGroupForm networkId={network.id} onSaved={() => void reload()} />
+        </details>
         {(groups.length ?? 0) > 0 ? (
           <table style={{ marginTop: 14 }}>
             <thead>

@@ -32,6 +32,7 @@ const dict: Record<string, string> = {
   'Центры сертификации (CA)': 'Certificate authorities (CA)',
   'Центр сертификации (CA)': 'Certificate authority (CA)',
   'Маршрут': 'Route',
+  'Создать группу ресурсов': 'Create resource group',
   'Меню': 'Menu',
   'Загрузка...': 'Loading...',
   'Нет выбранной сети': 'No network selected',
