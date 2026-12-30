@@ -91,6 +91,8 @@ export function PeerCardContent({
         <dd className="mono">{peer.lighthouse_endpoint || '—'}</dd>
         <dt>{t('Сертификат до')}</dt>
         <dd>{formatDate(peer.valid_until)}</dd>
+        <dt>{t('Автопродление')}</dt>
+        <dd>{formatDate(peer.cert_renew_at)}</dd>
         <dt>Fingerprint</dt>
         <dd className="mono small break-all">{peer.cert_fingerprint || '—'}</dd>
       </dl>

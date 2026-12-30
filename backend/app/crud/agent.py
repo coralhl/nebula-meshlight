@@ -8,7 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.crud.certs import issue_peer_certificate
+from app.crud.certs import (
+    issue_peer_certificate,
+    maybe_renew_peer_certificate,
+)
 from app.crud.settings import get_settings
 from app.crud.state import compile_desired_state
 from app.errors import ApiError
@@ -180,6 +183,7 @@ def get_state(
     network = db.get(models.Network, peer.network_id)
     if not network:
         raise ApiError(400, "network_not_found", "Network not found")
+    maybe_renew_peer_certificate(db, network, peer)
     return compile_desired_state(db, network, peer)
 
 
@@ -203,6 +207,7 @@ def heartbeat(
     network = db.get(models.Network, peer.network_id)
     if not network:
         raise ApiError(400, "network_not_found", "Network not found")
+    maybe_renew_peer_certificate(db, network, peer)
     state = compile_desired_state(db, network, peer)
     settings = get_settings(db)
     poll_seconds = settings.agent_poll_interval_seconds

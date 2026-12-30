@@ -37,6 +37,7 @@ class PeerOut(ORMModel):
     hostname: str | None
     cert_fingerprint: str | None
     valid_until: datetime | None
+    cert_renew_at: datetime | None
     applied_state_version: int | None
     applied_state_hash: str | None
     created_at: datetime

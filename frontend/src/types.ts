@@ -62,6 +62,7 @@ export interface Peer {
   hostname: string | null
   cert_fingerprint: string | null
   valid_until: string | null
+  cert_renew_at: string | null
   applied_state_version: number | null
   applied_state_hash: string | null
   created_at: string

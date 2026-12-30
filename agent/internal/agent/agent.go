@@ -141,6 +141,7 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		a.Log.Debug("desired state unchanged")
 	} else if desired != nil {
 		a.Log.Info("desired state received", "state_version", desired.StateVersion, "state_hash", desired.StateHash)
+		certChanged := a.lastState != nil && a.lastState.Cert != "" && a.lastState.Cert != desired.Cert
 		if err := a.Applier.Apply(ctx, desired); err != nil {
 			status = "error"
 			lastError = err.Error()
@@ -152,6 +153,9 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 			}
 			a.lastState = desired
 			_ = config.SaveAppliedState(a.Cfg.DataDir, a.Applied)
+			if certChanged {
+				a.Log.Info("certificate renewed", "state_version", desired.StateVersion)
+			}
 			a.Log.Info("desired state applied", "state_version", desired.StateVersion)
 		}
 	}

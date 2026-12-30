@@ -107,6 +107,9 @@ class Node(Base):
     is_relay = Column(Boolean, nullable=False, default=False)
     lighthouse_endpoint = Column(String, nullable=True)
     cert_fingerprint = Column(String, nullable=True)
+    cert_renew_at = Column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     agent_token_hash = Column(String, nullable=True)
     status = Column(String, nullable=False, default="pending")
     last_seen = Column(DateTime(timezone=True), nullable=True)

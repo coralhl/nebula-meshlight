@@ -10,7 +10,7 @@ Components:
 - `frontend/` — React + TypeScript + Vite web UI. Built into `frontend/dist` and served by FastAPI.
 - `agent/` — Go peer agent (`nebula-agent`): enroll, state polling, config apply/reload, DNS server on lighthouse, systemd-resolved / gateway / exit routing, self-update.
 - `bin/` — local Linux amd64 binaries `nebula`, `nebula-cert`, `nebula-agent` (ignored by git; needed by tests, install routes and Docker build).
-- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema` (created from ORM metadata).
+- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema`; current head is `0002_cert_renewal`.
 - `deploy/` — `nebula-meshlight.service` (user systemd unit), Docker entrypoint и пример стека `deploy/stack/compose.yaml`.
 - `docs/` — deployment and user guides.
 - `backend/tests/` — pytest API/model/security tests and `backend/tests/e2e/agent_e2e.py` (requires root and `/dev/net/tun`).
@@ -166,6 +166,7 @@ sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 ## Documentation
 
 - `docs/DEPLOYMENT.md` — deployment, Docker, reverse proxy, LXC/TUN, updates, backup, troubleshooting.
+- `docs/ROADMAP.md` — план развития (самовосстановление агента, доступы, бэкапы, обновления).
 - `docs/USER_GUIDE.md` — UI workflow and feature guide.
 - `README.md` — quick start and project overview.
 - `agent/README.md`, `frontend/README.md`, `backend/tests/e2e/README.md` — component notes.
