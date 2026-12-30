@@ -155,7 +155,89 @@ curl -fsSL https://<control-plane>/install.sh | sudo bash -s -- \
 
 Группы ресурсов создаются на той же странице (имя, описание) и используются как назначение политики. Если группа используется в политике, удалить её нельзя.
 
-После создания/изменения/удаления ресурса UI автоматически перевыпускает сертификат routing peer'а (нужен для `unsafeNetworks`).
+После создания/изменения/удаления ресурса UI автоматически перевыпускает сертификат routing peer'а (нужен для `unsafeNetworks`). При работе через API перевыпуск нужно вызвать явно: `POST /api/v1/networks/{network_id}/peers/{gateway_id}/reissue-cert`.
+
+### Пример: LAN `192.168.10.0/24` за `gw-lan`
+
+Исходные данные: сеть `10.100.0.0/16`, peer `gw-lan` — `10.100.0.10`, группа клиентов `devs`, нужен доступ только по TCP 5432 и 8080.
+
+**UI:**
+
+1. Resources → создать группу ресурсов `Internal Apps`.
+2. Resources → создать ресурс `db-lan`: тип `CIDR`, адрес `192.168.10.0/24`, routing peer `gw-lan`, группа `Internal Apps`.
+3. Policies → создать политику: source `devs`, destination `Группа ресурсов` → `Internal Apps`, proto `tcp`, ports `5432, 8080`.
+
+**API:**
+
+```bash
+TOKEN='...'
+BASE='http://10.11.12.14:8300'
+NET_ID=1
+GW_ID=10
+DEVS_GROUP_ID=2
+
+# 1. Группа ресурсов
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/resource-groups" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Internal Apps"}'
+
+# 2. Ресурс (resource_group_ids — ID созданной группы, здесь 3)
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/resources" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "db-lan",
+    "kind": "cidr",
+    "value": "192.168.10.0/24",
+    "via_peer_id": 10,
+    "resource_group_ids": [3],
+    "enabled": true
+  }'
+
+# 3. Политика
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/policies" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "devs-to-internal",
+    "source_group_id": 2,
+    "destination_type": "resource_group",
+    "resource_group_id": 3,
+    "proto": "tcp",
+    "ports": ["5432", "8080"]
+  }'
+
+# 4. Перевыпуск сертификата gateway (в UI делается автоматически)
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/peers/$GW_ID/reissue-cert" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Что получат агенты:**
+
+- `gw-lan` — правило inbound с `local_cidr`:
+  ```yaml
+  firewall:
+    inbound:
+      - port: 8080
+        proto: tcp
+        group: devs
+        local_cidr: 192.168.10.0/24
+  ```
+- клиенты `devs` — маршрут до ресурса и разрешение только к gateway:
+  ```yaml
+  tun:
+    unsafe_routes:
+      - route: 192.168.10.0/24
+        via: 10.100.0.10
+  firewall:
+    outbound:
+      - port: 8080
+        proto: tcp
+        host: gw-lan
+  ```
+
+Без политики клиенты не получат маршрут, а gateway не откроет `local_cidr`. Для отдельного адреса используйте `kind: "ip"` и значение вида `192.168.10.25` — в desired state оно станет `192.168.10.25/32`.
 
 ## 8. Политики
 
@@ -186,6 +268,65 @@ curl -fsSL https://<control-plane>/install.sh | sudo bash -s -- \
 - На клиентах агент настраивает split-default маршруты через exit peer и policy routing; на exit peer — forwarding/NAT.
 - Сертификат exit peer'а получает соответствующие `unsafeNetworks`.
 - Подсетевые маршруты вынесены в «Ресурсы».
+- На клиентах создаётся таблица маршрутизации `4242` и правила `ip rule`; endpoint'ы lighthouse и exit peer исключаются, чтобы не потерять управляющий трафик.
+- Политика для exit node не требуется: сам маршрут открывает forwarding указанным группам.
+- Gateway exit node должен быть активным Linux-хостом с выходом в интернет: NAT/forwarding настраиваются через `sysctl` и `nftables`; на Windows OS-настройки сейчас пропускаются.
+- На один peer выбирается первый применимый exit-маршрут; несколько одновременных exit node не поддерживаются.
+
+### Пример: интернет через `gw-inet`
+
+Исходные данные: peer `gw-inet` — `10.100.0.20`, группа клиентов `devs` (ID 2).
+
+**UI:** Exit nodes → создать `internet`, via peer `gw-inet`, группы распространения `devs`, включён. UI сам перевыпустит сертификат `gw-inet`.
+
+**API:**
+
+```bash
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/routes" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "internet",
+    "kind": "exit",
+    "cidr": null,
+    "via_peer_id": 20,
+    "group_ids": [2],
+    "enabled": true
+  }'
+
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/peers/20/reissue-cert" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Что получат агенты:**
+
+- клиенты `devs`:
+  ```yaml
+  tun:
+    unsafe_routes:
+      - route: 0.0.0.0/1
+        via: 10.100.0.20
+        install: false
+      - route: 128.0.0.0/1
+        via: 10.100.0.20
+        install: false
+  firewall:
+    outbound:
+      - port: any
+        proto: any
+        host: gw-inet
+  ```
+  В OS-state: `exit_node: {enabled: true, via: "10.100.0.20", exclude: ["lighthouse.example.com:4242", ...]}`.
+- `gw-inet`:
+  ```yaml
+  firewall:
+    inbound:
+      - port: any
+        proto: any
+        group: devs
+        local_cidr: 0.0.0.0/0
+  ```
+  В OS-state: `gateway: {enabled: true, routes: ["0.0.0.0/0"], overlay_cidr: "10.100.0.0/16"}`; агент включает `net.ipv4.ip_forward=1` и nftables `nebula_gateway` с masquerade для overlay.
 
 ## 10. DNS
 
@@ -287,3 +428,5 @@ curl -fsSL https://<control-plane>/install.sh | sudo bash -s -- \
 - Plaintext setup key и agent token показываются один раз; при потере ключа создайте новый, при потере токена перевыпустите.
 - Одновременное автообновление всех агентов не реализовано: обновление запускается одной командой на peer'е, а UI показывает список отстающих.
 - Domain/wildcard-ресурсы (DNS через routing peer) пока не поддерживаются; используйте DNS-записи и CIDR/IP-ресурсы.
+- Exit node как gateway требует Linux-агент; на Windows агент пока не настраивает forwarding/NAT.
+- На один peer применяется один exit-маршрут (первый применимый); одновременные несколько exit node не поддерживаются.
