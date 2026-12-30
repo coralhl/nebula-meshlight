@@ -939,14 +939,34 @@ input[type='checkbox'] {
   margin-bottom: 14px;
 }
 
-.filters input {
+.filters input:not([type='checkbox']) {
   flex: 1;
   min-width: 190px;
+}
+
+.filters input[type='checkbox'] {
+  flex: none;
+  min-width: 0;
 }
 
 .filters-checkbox {
   flex: none;
   white-space: nowrap;
+  align-self: center;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.form-checkbox {
+  align-self: end;
+  min-height: 40px;
+  padding-bottom: 2px;
 }
 
 /* ---------- Modal ---------- */

@@ -1,10 +1,40 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { api } from '../api'
-import type { Group, SetupKeySecret } from '../types'
+import type { Group, SetupKey, SetupKeySecret } from '../types'
 import type { LayoutContext } from '../layout'
 import { ErrorBox, Loading, Modal, NoNetwork, formatDate, useAsync } from '../components/ui'
 import { useI18n } from '../i18n'
+
+type SetupKeyState = 'active' | 'revoked' | 'expired' | 'exhausted'
+
+function setupKeyState(key: SetupKey): SetupKeyState {
+  if (key.revoked_at) return 'revoked'
+  if (new Date(key.expires_at).getTime() <= Date.now()) return 'expired'
+  const exhausted = key.reusable
+    ? key.max_uses !== null && key.uses >= key.max_uses
+    : key.uses >= 1
+  return exhausted ? 'exhausted' : 'active'
+}
+
+function setupKeyStatusLabel(state: SetupKeyState, t: (key: string) => string): string {
+  switch (state) {
+    case 'active':
+      return t('активен')
+    case 'revoked':
+      return t('Отозван')
+    case 'expired':
+      return t('истёк')
+    case 'exhausted':
+      return t('использован')
+  }
+}
+
+function setupKeyStatusTone(state: SetupKeyState): string {
+  if (state === 'active') return 'ok'
+  if (state === 'expired') return 'warn'
+  return 'off'
+}
 
 export default function SetupKeysPage() {
   const { network } = useOutletContext<LayoutContext>()
@@ -88,6 +118,20 @@ export default function SetupKeysPage() {
     }
   }
 
+  async function onRemoveInactive(key: SetupKey) {
+    if (!window.confirm(t('Удалить неактивный setup key «{name}»?', { name: key.name }))) return
+    setActionError(null)
+    setNotice(null)
+    try {
+      await api.revokeSetupKey(network!.id, key.id)
+      await api.purgeSetupKey(network!.id, key.id)
+      setNotice(t('Setup key {name} удалён', { name: key.name }))
+      await reload()
+    } catch (err) {
+      setActionError(err)
+    }
+  }
+
   async function onPurgeAll() {
     const revokedCount = (data?.keys ?? []).filter((k) => k.revoked_at).length
     if (revokedCount === 0) return
@@ -123,21 +167,23 @@ export default function SetupKeysPage() {
         <h2>{t('Создать setup key')}</h2>
         <form className="form-grid" onSubmit={onCreate}>
           <label>
-            {t('Имя')}
+            {t('Название ключа')}
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="laptops-2026"
               required
             />
+            <span className="field-hint">{t('Видно только в списке ключей')}</span>
           </label>
           <label>
-            {t("Имя peer'а (для команды enroll)")}
+            {t("Имя подключаемого peer'а")}
             <input
               value={peerName}
               onChange={(e) => setPeerName(e.target.value)}
               placeholder="laptop-1"
             />
+            <span className="field-hint">{t('Подставится в команду enroll и на страницу установки')}</span>
           </label>
           <label>
             {t('Группа по умолчанию')}
@@ -150,7 +196,7 @@ export default function SetupKeysPage() {
               ))}
             </select>
           </label>
-          <label className="checkbox-label">
+          <label className="checkbox-label form-checkbox">
             <input
               type="checkbox"
               checked={reusable}
@@ -211,45 +257,55 @@ export default function SetupKeysPage() {
               </tr>
             </thead>
             <tbody>
-              {(data?.keys ?? []).map((key) => (
-                <tr key={key.id}>
-                  <td>{key.name}</td>
-                  <td>
-                    {key.default_group_id
-                      ? groups.find((g) => g.id === key.default_group_id)?.name ??
-                        `#${key.default_group_id}`
-                      : '—'}
-                  </td>
-                  <td>
-                    {key.uses}/{key.reusable ? (key.max_uses ?? '∞') : 1}
-                  </td>
-                  <td>{formatDate(key.expires_at)}</td>
-                  <td>
-                    {key.revoked_at ? (
-                      <span className="badge badge-off">{t('отозван')}</span>
-                    ) : (
-                      <span className="badge badge-ok">{t('активен')}</span>
-                    )}
-                  </td>
-                  <td className="actions">
-                    {!key.revoked_at ? (
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={() => void onRevoke(key.id, key.name)}
-                      >
-                        {t('Отозвать')}
-                      </button>
-                    ) : (
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={() => void onPurge(key.id, key.name)}
-                      >
-                        {t('Удалить')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {(data?.keys ?? []).map((key) => {
+                const state = setupKeyState(key)
+                return (
+                  <tr key={key.id}>
+                    <td>{key.name}</td>
+                    <td>
+                      {key.default_group_id
+                        ? groups.find((g) => g.id === key.default_group_id)?.name ??
+                          `#${key.default_group_id}`
+                        : '—'}
+                    </td>
+                    <td>
+                      {key.uses}/{key.reusable ? (key.max_uses ?? '∞') : 1}
+                    </td>
+                    <td className="small nowrap" title={formatDate(key.expires_at)}>
+                      {formatDate(key.expires_at)}
+                    </td>
+                    <td>
+                      <span className={`badge badge-${setupKeyStatusTone(state)}`}>
+                        {setupKeyStatusLabel(state, t)}
+                      </span>
+                    </td>
+                    <td className="actions actions-compact">
+                      {state === 'active' ? (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => void onRevoke(key.id, key.name)}
+                        >
+                          {t('Отозвать')}
+                        </button>
+                      ) : state === 'revoked' ? (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => void onPurge(key.id, key.name)}
+                        >
+                          {t('Удалить')}
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => void onRemoveInactive(key)}
+                        >
+                          {t('Удалить')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}

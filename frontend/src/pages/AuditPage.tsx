@@ -125,6 +125,7 @@ function formatDetailValue(key: string, value: unknown, t: TFunction): string {
   }
   if (Array.isArray(value)) return value.map((item) => String(item)).join(', ')
   if (value && typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'boolean') return value ? t('да') : t('нет')
   return String(value)
 }
 
@@ -155,6 +156,9 @@ function detailsText(details: Record<string, unknown> | null, t: TFunction): str
     expires_at: t('Действует до'),
     role: t('Роль'),
     source: t('Источник'),
+    default_group_id: t('Группа по умолчанию'),
+    reusable: t('Многоразовый'),
+    max_uses: t('Максимум использований'),
   }
   const parts: string[] = []
   for (const [key, value] of Object.entries(details)) {
@@ -266,7 +270,9 @@ export default function AuditPage() {
               </thead>
               <tbody>
                 {events.map((event) => {
-                  const name = objectName(event)
+                  const name =
+                    objectName(event) ??
+                    (event.object_type === 'user' ? event.username : null)
                   const actor = event.username || t('система')
                   const detail = detailsText(event.details, t)
                   return (
