@@ -164,3 +164,28 @@ func TestManagerReconcileAndStop(t *testing.T) {
 	}
 	manager.Stop()
 }
+
+func TestManagerRetriesAddressNotAvailable(t *testing.T) {
+	// 192.0.2.1 is TEST-NET-1 and is not assigned to any local interface.
+	addr := "192.0.2.1:5353"
+	manager := NewManager()
+	manager.StartTimeout = 60 * time.Millisecond
+	manager.RetryInterval = 10 * time.Millisecond
+	start := time.Now()
+	err := manager.Reconcile(api.DNSState{
+		Role:   "server",
+		Listen: &addr,
+	})
+	if err == nil {
+		t.Fatal("expected bind error for unassigned address")
+	}
+	if !strings.Contains(err.Error(), "cannot assign requested address") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("retry loop took too long: %v", elapsed)
+	}
+	if manager.server != nil {
+		t.Fatal("failed server must not be stored as active")
+	}
+}
