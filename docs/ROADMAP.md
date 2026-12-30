@@ -56,9 +56,17 @@
 ## 3.6. Staged-обновления агентов
 
 1. Подписанный манифест релиза (Ed25519, SHA-256, версия/архитектура; публичный ключ в агенте; last-good бинарь и откат).
-2. Rollout в control plane: целевая версия, группа/процент canary, авто-пауза при ошибках; heartbeat сообщает версию/OS/arch.
+2. Rollout в control plane: целевая версия, группа/процент canary, авто-пауза при ошибках; heartbeat сообщает версию/OS/arch (поля из 3.7c).
 3. UI Updates: запуск rollout, прогресс, пауза/откат.
 4. Опционально окно обновления.
+
+### 3.7c. Передача ОС и архитектуры агентом (запланировано)
+
+- **Агент:** при enroll и каждом heartbeat передавать `os` (`linux`/`windows`), `arch` (`amd64`/`arm64` и др.), версию/дистрибутив ОС (`os_version`, например `Ubuntu 24.04` / `Windows 11`) и ядро/сборку; сбор через `runtime.GOOS`/`runtime.GOARCH` и ОС-специфичные источники (`/etc/os-release`, Windows registry/API) с безопасным fallback. Поля опциональны для совместимости со старыми агентами.
+- **Backend:** миграция `0007_agent_os` (`nodes.os`, `nodes.arch`, `nodes.os_version`, `nodes.kernel_version`); прием и валидация полей в `EnrollRequest` и `HeartbeatRequest`; сохранение в `crud/agent.py`; отдача в `PeerOut` и `NetworkStatus`; не сбрасывать значения при heartbeat без новых полей.
+- **UI:** ОС/архитектура/версия в карточке peer'а, бейдж платформы в списке Peers и фильтр по ОС; отображение в Updates для выбора нужного артефакта.
+- **Зачем:** корректный выбор артефактов в 3.6 (Linux/Windows, amd64/arm64, GUI/headless), диагностика платформозависимых проблем, аудит парка хостов.
+- **Тесты:** Go-коллектор с инъекцией источника, backward-compatible enroll/heartbeat без полей, миграция/бэкфилл, API/UI-поля.
 
 ## 3.8. MCP-сервер для управления Nebula Meshlight (запланировано)
 
@@ -91,7 +99,8 @@
 4. 3.7a Docker/Windows headless — готово (`v0.5.0`).
 5. 3.7b GUI-компаньон (Fyne) — следующее.
 6. 3.8 MCP-сервер управления NML (3.8a read-only → 3.8b write с подтверждением → 3.8c упаковка).
-7. 3.6 Signed releases + staged rollout (включая Windows self-update).
+7. 3.7c Передача ОС/архитектуры агентом (нужна для платформенных обновлений 3.6).
+8. 3.6 Signed releases + staged rollout (включая Windows self-update).
 
 ## Риски и меры
 
