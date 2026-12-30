@@ -47,7 +47,7 @@ services:
       disable: true
     depends_on:
       app:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - ${LIGHTHOUSE_DATA_PATH:-/mnt/nvme/appdata/nebula-meshlight/lighthouse/data}:/var/lib/nebula-agent
       - ${LIGHTHOUSE_CONFIG_PATH:-/mnt/nvme/appdata/nebula-meshlight/lighthouse/config}:/etc/nebula
