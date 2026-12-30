@@ -27,7 +27,7 @@
 - **UI:** бейдж/иконка drift в Peers и карточке peer.
 - **Тесты:** tamper/missing config, восстановление, отсутствие манифеста у старого агента, heartbeat-поля.
 
-## 3.3. Reachability и offline-статус
+## 3.3. Reachability и offline-статус (готово)
 
 - **Модель:** миграция `0004_reachability` (`checkin_interval_seconds`, `lighthouse_reachable`, `lighthouse_checked_at`).
 - **Backend:** единый `presence.py` (`active/idle/offline/re-enroll/unknown`); интервал из heartbeat/настроек; свежий lighthouse ping переводит в active; `peer_reachability` принимается только от lighthouse своей сети; `PeerOut`/`NetworkStatus` используют presence.
