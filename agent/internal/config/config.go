@@ -35,6 +35,7 @@ type AgentConfig struct {
 	ServiceName   string `json:"service_name"`
 	ServiceMode   string `json:"service_mode,omitempty"`
 	OSRoot        string `json:"os_root,omitempty"`
+	StatusFile    string `json:"status_file,omitempty"`
 
 	// Logging settings. Default target is journald (stderr).
 	LogTarget    string `json:"log_target,omitempty"`
@@ -97,6 +98,9 @@ func Load(dataDir string) (*AgentConfig, error) {
 	}
 	if cfg.ServiceMode == "" {
 		cfg.ServiceMode = DefaultServiceMode()
+	}
+	if cfg.StatusFile == "" {
+		cfg.StatusFile = DefaultStatusFile
 	}
 	if cfg.LogTarget == "" {
 		cfg.LogTarget = DefaultLogTarget()

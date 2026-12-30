@@ -47,13 +47,19 @@ jobs:
           go-version: '1.24.x'
           cache-dependency-path: agent/go.mod
 
+      - name: Install GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libgl1-mesa-dev xorg-dev
+
       - name: Run agent tests
         run: |
           cd agent
           go test ./...
           go vet ./...
-          GOOS=windows GOARCH=amd64 go build ./...
-          GOOS=linux GOARCH=arm64 go build ./...
+          GOOS=windows GOARCH=amd64 go build ./cmd/nebula-agent ./internal/...
+          GOOS=linux GOARCH=arm64 go build ./cmd/nebula-agent ./internal/...
+          CGO_ENABLED=1 go build -o /tmp/nebula-agent-gui ./cmd/nebula-agent-gui
 
   build:
     needs: test

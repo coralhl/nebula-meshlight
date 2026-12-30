@@ -16,7 +16,7 @@ import (
 	"nebula-meshlight/agent/internal/selfupdate"
 )
 
-var version = "0.5.0"
+var version = "0.6.0"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
@@ -126,6 +126,7 @@ func runAgent(args []string) error {
 	logMaxSize := fs.Int("log-max-size-mb", 0, "max log file size in MB before rotation")
 	logMaxFiles := fs.Int("log-max-files", 0, "number of rotated log files to keep")
 	serviceMode := fs.String("service-mode", "", "override service manager: systemd or direct")
+	statusFile := fs.String("status-file", "", "status JSON path for the GUI/observability")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -153,6 +154,9 @@ func runAgent(args []string) error {
 			return fmt.Errorf("unknown service mode %q", *serviceMode)
 		}
 		cfg.ServiceMode = *serviceMode
+	}
+	if *statusFile != "" {
+		cfg.StatusFile = *statusFile
 	}
 	a, err := agent.New(cfg, version)
 	if err != nil {

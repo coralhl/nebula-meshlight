@@ -42,6 +42,9 @@ type Agent struct {
 	lastProbe     time.Time
 	probeResults  map[int]bool
 	pollSeconds   int
+
+	StatusPath   string
+	statusWarned bool
 }
 
 // New builds an agent from persisted configuration.
@@ -103,6 +106,7 @@ func New(cfg *config.AgentConfig, version string) (*Agent, error) {
 		Log:           logger,
 		ProbeInterval: 30 * time.Second,
 		pollSeconds:   15,
+		StatusPath:    cfg.StatusFile,
 	}, nil
 }
 
@@ -246,6 +250,7 @@ func (a *Agent) stopService() {
 func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	status := "ok"
 	lastError := ""
+	defer func() { a.writeStatus(status, lastError) }()
 	driftFiles := a.verifyLocalDrift()
 	forceFetch := false
 	if len(driftFiles) > 0 {
@@ -279,6 +284,8 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	desired, notModified, _, err := a.Client.GetState(ctx, a.Cfg.Token, ifNoneMatch)
 	if err != nil {
 		if isFatal(err) {
+			status = "error"
+			lastError = err.Error()
 			a.Log.Error("agent authentication rejected, stopping nebula", "error", err)
 			a.stopService()
 			return 0, err
@@ -381,10 +388,14 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	hb, hbErr := a.Client.Heartbeat(ctx, a.Cfg.Token, hbReq)
 	if hbErr != nil {
 		if isFatal(hbErr) {
+			status = "error"
+			lastError = joinErrors(lastError, hbErr.Error())
 			a.Log.Error("heartbeat authentication rejected, stopping nebula", "error", hbErr)
 			a.stopService()
 			return 0, hbErr
 		}
+		status = "error"
+		lastError = joinErrors(lastError, hbErr.Error())
 		a.Log.Error("heartbeat failed", "error", hbErr)
 		return 5 * time.Second, hbErr
 	}
@@ -422,6 +433,7 @@ func (a *Agent) stopSidecars() {
 // Run loops until context cancellation or a fatal authentication error.
 func (a *Agent) Run(ctx context.Context) error {
 	defer a.stopSidecars()
+	a.writeStatus("starting", "")
 	if a.Log != nil {
 		defer a.Log.Close()
 		a.Log.Info(

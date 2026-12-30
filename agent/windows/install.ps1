@@ -31,6 +31,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 $required = @('nebula-agent.exe', 'nebula.exe', 'nebula-cert.exe', 'wintun.dll')
+$optional = @('nebula-agent-gui.exe')
 foreach ($file in $required) {
   if (-not (Test-Path (Join-Path $sourceDir $file))) {
     throw "Required file is missing next to install.ps1: $file"
@@ -58,6 +59,12 @@ foreach ($dir in @($DataDir, $ConfigDir)) {
 
 foreach ($file in $required) {
   Copy-Item -Force (Join-Path $sourceDir $file) (Join-Path $InstallDir $file)
+}
+foreach ($file in $optional) {
+  $source = Join-Path $sourceDir $file
+  if (Test-Path $source) {
+    Copy-Item -Force $source (Join-Path $InstallDir $file)
+  }
 }
 
 if (-not (Test-Path $agentConfig)) {

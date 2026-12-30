@@ -91,6 +91,44 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 - `nebula-agent update` на Windows не поддерживается: обновите архив и повторно запустите `install.ps1` (enroll будет пропущен, если `agent.json` уже есть);
 - для удаления службы используйте `uninstall.ps1` (данные и конфиг сохраняются, `-RemoveData` удаляет их).
 
+## GUI-компаньон (Fyne)
+
+Отдельный бинарник `nebula-agent-gui` для Linux и Windows:
+
+- окно со вкладками **Статус**, **Логи**, **Подключение**, **Enroll**;
+- иконка в системном трее с меню (статус peer'а, открыть панель управления, выход);
+- читает безопасный `status.json`, который пишет агент;
+- умеет выполнить enroll и изменить `management_url`/имя peer'а/`log_level` в `agent.json` (для записи в системные каталоги нужны права root/администратора);
+- пароль/токен агента, `node.key` и другие секреты в GUI не отображаются.
+
+### status.json
+
+Агент обновляет файл статуса после каждого шага:
+
+- Linux: `/run/nebula-agent/status.json` (каталог `0755`, файл `0644`);
+- Windows: `C:\ProgramData\NebulaMeshlight\status.json`;
+- переопределение: `nebula-agent run --status-file /path/status.json` и `nebula-agent-gui --status-file /path/status.json`;
+- если путь по умолчанию недоступен для записи, агент использует `<data-dir>/status.json`.
+
+В файле: версия агента, hostname, peer name, overlay IP, network ID, management URL, режим службы, статус (`ok/degraded/error`), последняя ошибка, applied state version/hash, drift, время обновления и последние 60 строк лога. Токен агента в логах маскируется, пароль из URL удаляется.
+
+### Сборка
+
+Linux (на Arch/EndeavourOS нужны `base-devel`, `mesa`, `libx11`, `libxrandr`, `libxcursor`, `libxinerama`, `libxi`, `libxxf86vm`; на Debian/Ubuntu — `gcc libgl1-mesa-dev xorg-dev`):
+
+```sh
+cd agent
+CGO_ENABLED=1 go build -o ../bin/nebula-agent-gui ./cmd/nebula-agent-gui
+```
+
+Windows-сборка выполняется в CI через MSYS2 MinGW; в GitHub Release публикуются:
+
+- `nebula-agent-gui-linux-amd64`;
+- `nebula-agent-gui-windows-amd64.exe`;
+- `nebula-agent-gui.exe` внутри `nebula-meshlight-agent-windows-amd64.zip`.
+
+Мокап интерфейса: `docs/gui-mockup.webp`.
+
 ## Проверка
 
 ```sh

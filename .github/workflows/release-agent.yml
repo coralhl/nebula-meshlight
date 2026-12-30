@@ -66,8 +66,81 @@ jobs:
           name: nebula-agent-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/nebula-agent-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
 
+  gui-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: agent/go.mod
+
+      - name: Install Fyne dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libgl1-mesa-dev xorg-dev
+
+      - name: Build Linux GUI
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="0.0.0-${GITHUB_SHA::7}"; fi
+          mkdir -p dist
+          cd agent
+          CGO_ENABLED=1 go build -trimpath \
+            -ldflags="-s -w -X main.version=${VERSION}" \
+            -o ../dist/nebula-agent-gui-linux-amd64 ./cmd/nebula-agent-gui
+          chmod +x ../dist/nebula-agent-gui-linux-amd64
+
+      - name: Upload Linux GUI
+        uses: actions/upload-artifact@v4
+        with:
+          name: nebula-agent-gui-linux-amd64
+          path: dist/nebula-agent-gui-linux-amd64
+
+  gui-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: agent/go.mod
+
+      - name: Set up MSYS2 MinGW
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+          path-type: inherit
+
+      - name: Build Windows GUI
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-$($env:GITHUB_SHA.Substring(0,7))" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Push-Location agent
+          $env:CGO_ENABLED = "1"
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          $env:CC = "gcc"
+          go build -trimpath "-ldflags=-s -w -H=windowsgui -X main.version=$version" -o ../dist/nebula-agent-gui-windows-amd64.exe ./cmd/nebula-agent-gui
+
+      - name: Upload Windows GUI
+        uses: actions/upload-artifact@v4
+        with:
+          name: nebula-agent-gui-windows-amd64
+          path: dist/nebula-agent-gui-windows-amd64.exe
+
   publish:
-    needs: release
+    needs: [release, gui-linux, gui-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -88,6 +161,7 @@ jobs:
           mkdir -p /tmp/nebula-win /tmp/windows-package
           unzip -q /tmp/nebula-windows.zip -d /tmp/nebula-win
           cp dist/nebula-agent-windows-amd64.exe /tmp/windows-package/nebula-agent.exe
+          cp dist/nebula-agent-gui-windows-amd64.exe /tmp/windows-package/nebula-agent-gui.exe
           cp /tmp/nebula-win/nebula.exe /tmp/windows-package/
           cp /tmp/nebula-win/nebula-cert.exe /tmp/windows-package/
           cp /tmp/nebula-win/dist/windows/wintun/bin/amd64/wintun.dll /tmp/windows-package/
@@ -118,6 +192,8 @@ jobs:
             dist/nebula-agent-linux-amd64
             dist/nebula-agent-linux-arm64
             dist/nebula-agent-windows-amd64.exe
+            dist/nebula-agent-gui-linux-amd64
+            dist/nebula-agent-gui-windows-amd64.exe
             dist/nebula-meshlight-agent-windows-amd64.zip
             dist/sha256sums.txt
           fail_on_unmatched_files: true

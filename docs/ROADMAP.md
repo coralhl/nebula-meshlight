@@ -97,7 +97,7 @@
 2. 3.4a RBAC/приглашения → 3.4b TOTP/reauth — готово.
 3. 3.5 Backup/export/import — готово.
 4. 3.7a Docker/Windows headless — готово (`v0.5.0`).
-5. 3.7b GUI-компаньон (Fyne) — следующее.
+5. 3.7b GUI-компаньон (Fyne) — реализовано, тестируется на EndeavourOS.
 6. 3.8 MCP-сервер управления NML (3.8a read-only → 3.8b write с подтверждением → 3.8c упаковка).
 7. 3.7c Передача ОС/архитектуры агентом (нужна для платформенных обновлений 3.6).
 8. 3.6 Signed releases + staged rollout (включая Windows self-update).
