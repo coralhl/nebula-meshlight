@@ -133,6 +133,8 @@ type HeartbeatRequest struct {
 	LastError           *string            `json:"last_error"`
 	Telemetry           map[string]float64 `json:"telemetry,omitempty"`
 	Logs                []string           `json:"logs,omitempty"`
+	DriftDetected       bool               `json:"drift_detected"`
+	DriftFiles          []string           `json:"drift_files,omitempty"`
 }
 
 // AgentUpdateInfo describes the latest agent binary available on the server.

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.crud.audit import record_event
 from app.crud.certs import (
     issue_peer_certificate,
     maybe_renew_peer_certificate,
@@ -197,12 +198,34 @@ def heartbeat(
     peer.hostname = payload.hostname
     peer.agent_status = payload.status
     peer.last_error = payload.last_error
+    drift_started = False
+    if payload.drift_detected is not None:
+        was_drift = bool(peer.drift_detected)
+        if payload.drift_detected:
+            files = payload.drift_files or []
+            peer.drift_detected = True
+            peer.drift_files = files
+            peer.last_drift_at = peer.last_seen
+            drift_started = not was_drift
+        else:
+            peer.drift_detected = False
+            peer.drift_files = None
     if payload.logs is not None:
         peer.agent_logs = [
             line[:500] for line in payload.logs[-80:]
         ]
     db.commit()
     db.refresh(peer)
+    if drift_started:
+        record_event(
+            db,
+            action="peer.drift_detected",
+            object_type="peer",
+            object_id=peer.id,
+            network_id=peer.network_id,
+            username="agent",
+            details={"files": peer.drift_files},
+        )
 
     network = db.get(models.Network, peer.network_id)
     if not network:

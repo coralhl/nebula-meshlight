@@ -33,6 +33,9 @@ class PeerOut(ORMModel):
     last_seen: datetime | None
     agent_status: AgentStatus | None
     last_error: str | None
+    drift_detected: bool
+    drift_files: list[str] | None
+    last_drift_at: datetime | None
     agent_version: str | None
     hostname: str | None
     cert_fingerprint: str | None

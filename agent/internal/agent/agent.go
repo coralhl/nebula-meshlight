@@ -27,11 +27,13 @@ type Agent struct {
 	Applied  config.AppliedState
 	first    bool
 
-	DNS        *dns.Manager
-	OS         *osconfig.Applier
-	Log        *logging.Logger
-	lastState  *api.State
-	lastOSHash string
+	DNS         *dns.Manager
+	OS          *osconfig.Applier
+	Log         *logging.Logger
+	lastState   *api.State
+	lastOSHash  string
+	driftActive bool
+	driftFiles  []string
 }
 
 // New builds an agent from persisted configuration.
@@ -107,6 +109,81 @@ func isFatal(err error) bool {
 		(apiErr.Code == "peer_disabled" || apiErr.Code == "peer_revoked")
 }
 
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Agent) verifyLocalDrift() []string {
+	if a.Cfg == nil || a.Cfg.ConfigDir == "" || a.Cfg.DataDir == "" {
+		return nil
+	}
+	manifest, err := state.LoadAppliedFiles(a.Cfg.DataDir)
+	if err != nil {
+		a.Log.Warn("load applied files manifest failed", "error", err)
+		return nil
+	}
+	if manifest == nil {
+		if a.Applied.StateHash == "" || a.Applied.StateVersion == 0 {
+			return nil
+		}
+		if missing := state.MissingManagedFiles(a.Cfg.ConfigDir); len(missing) > 0 {
+			return missing
+		}
+		created, err := state.BuildAppliedFiles(
+			a.Cfg.ConfigDir, a.Applied.StateVersion, a.Applied.StateHash,
+		)
+		if err != nil {
+			a.Log.Warn("create applied files manifest failed", "error", err)
+			return []string{"manifest"}
+		}
+		if err := state.SaveAppliedFiles(a.Cfg.DataDir, created); err != nil {
+			a.Log.Warn("save applied files manifest failed", "error", err)
+			return nil
+		}
+		return nil
+	}
+	return state.VerifyAppliedFiles(a.Cfg.ConfigDir, manifest)
+}
+
+func (a *Agent) recordAppliedFiles(desired *api.State) {
+	if desired == nil || a.Cfg == nil {
+		return
+	}
+	manifest, err := state.BuildAppliedFiles(
+		a.Cfg.ConfigDir, desired.StateVersion, desired.StateHash,
+	)
+	if err != nil {
+		a.Log.Warn("build applied files manifest failed", "error", err)
+		return
+	}
+	// Never accept a changed node.key as the new baseline: it is not part of
+	// desired state and must stay flagged as drift until repaired manually.
+	if prev, err := state.LoadAppliedFiles(a.Cfg.DataDir); err == nil &&
+		prev != nil && prev.NodeKeySHA256 != "" {
+		manifest.NodeKeySHA256 = prev.NodeKeySHA256
+	}
+	if err := state.SaveAppliedFiles(a.Cfg.DataDir, manifest); err != nil {
+		a.Log.Warn("save applied files manifest failed", "error", err)
+	}
+}
+
 func (a *Agent) stopService() {
 	a.stopSidecars()
 	if a.Applier == nil || a.Applier.Service == nil {
@@ -119,14 +196,38 @@ func (a *Agent) stopService() {
 
 // Step performs one state fetch/apply and heartbeat cycle.
 func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
+	status := "ok"
+	lastError := ""
+	driftFiles := a.verifyLocalDrift()
+	forceFetch := false
+	if len(driftFiles) > 0 {
+		if !a.driftActive || !equalStrings(a.driftFiles, driftFiles) {
+			a.Log.Warn("drift detected", "files", strings.Join(driftFiles, ","))
+		}
+		a.driftActive = true
+		a.driftFiles = driftFiles
+		for _, name := range driftFiles {
+			if name != "node.key" {
+				forceFetch = true
+				break
+			}
+		}
+		if containsString(driftFiles, "node.key") {
+			status = "degraded"
+			lastError = joinErrors(lastError, "configuration drift: node.key")
+		}
+	} else if a.driftActive {
+		a.Log.Info("drift cleared")
+		a.driftActive = false
+		a.driftFiles = nil
+	}
+
 	ifNoneMatch := ""
-	if !a.first && a.Applied.StateHash != "" {
+	if !a.first && !forceFetch && a.Applied.StateHash != "" {
 		ifNoneMatch = `"` + a.Applied.StateHash + `"`
 	}
 	a.first = false
 
-	status := "ok"
-	lastError := ""
 	desired, notModified, _, err := a.Client.GetState(ctx, a.Cfg.Token, ifNoneMatch)
 	if err != nil {
 		if isFatal(err) {
@@ -153,6 +254,16 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 			}
 			a.lastState = desired
 			_ = config.SaveAppliedState(a.Cfg.DataDir, a.Applied)
+			a.recordAppliedFiles(desired)
+			if a.driftActive {
+				if remaining := a.verifyLocalDrift(); len(remaining) == 0 {
+					a.Log.Info("drift reverted", "state_version", desired.StateVersion)
+					a.driftActive = false
+					a.driftFiles = nil
+				} else {
+					a.driftFiles = remaining
+				}
+			}
 			if certChanged {
 				a.Log.Info("certificate renewed", "state_version", desired.StateVersion)
 			}
@@ -195,6 +306,10 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		Hostname:            a.Hostname,
 		Status:              status,
 		Logs:                a.Log.Recent(),
+		DriftDetected:       a.driftActive,
+	}
+	if len(a.driftFiles) > 0 {
+		hbReq.DriftFiles = append([]string(nil), a.driftFiles...)
 	}
 	if lastError != "" {
 		value := lastError

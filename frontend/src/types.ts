@@ -58,6 +58,9 @@ export interface Peer {
   last_seen: string | null
   agent_status: string | null
   last_error: string | null
+  drift_detected: boolean
+  drift_files: string[] | null
+  last_drift_at: string | null
   agent_version: string | null
   hostname: string | null
   cert_fingerprint: string | null

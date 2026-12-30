@@ -33,6 +33,7 @@ const dict: Record<string, string> = {
   'Пользователь {username} не является администратором.': 'User {username} is not an administrator.',
   'Сертификат до': 'Certificate expires',
   'Автопродление': 'Auto-renewal',
+  'Дрейф конфигурации': 'Configuration drift',
   'Агент': 'Agent',
   'Политики ({count})': 'Policies ({count})',
   'Нет политик, затрагивающих этот peer.': 'No policies affect this peer.',

@@ -10,7 +10,7 @@
 - Для каждого этапа: тесты → миграция → backend → агент/UI → проверка на стенде → документация и i18n.
 - Секреты не попадают в логи, audit events и сообщения об ошибках.
 
-## 3.1. Автопродление сертификатов
+## 3.1. Автопродление сертификатов (готово)
 
 - **Модель:** `nodes.cert_renew_at` (timezone-aware, index), миграция `0002_cert_renewal` с backfill по `valid_until` и `peer_cert_valid_days`.
 - **Расчёт:** `renew_at = issued_at + lifetime * (2/3 + jitter)`, jitter ±7.5% срока, ограничение `0.5..0.9`.
@@ -19,7 +19,7 @@
 - **UI:** поле «Автопродление» в карточке peer.
 - **Тесты:** расчёт/jitter, продление по state/heartbeat, отсутствие продления до срока, revoked/disabled, ошибка подписи и backoff.
 
-## 3.2. Drift detection на агенте
+## 3.2. Drift detection на агенте (реализовано, выкатывается)
 
 - **Агент:** манифест `<data-dir>/applied_files.json` (sha256 `config.yml`, `ca.crt`, `node.crt`, версия/хеш state). Проверка перед каждым `Step`, включая ответ 304.
 - При расхождении: лог `drift detected`, сброс ETag, повторный fetch/apply, `drift reverted`; ошибка apply → `degraded` + backoff; отсутствие/изменение `node.key` — сообщать без попытки восстановления.

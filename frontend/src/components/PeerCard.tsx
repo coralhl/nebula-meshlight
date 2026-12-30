@@ -97,6 +97,16 @@ export function PeerCardContent({
         <dd className="mono small break-all">{peer.cert_fingerprint || '—'}</dd>
       </dl>
 
+      {peer.drift_detected ? (
+        <div className="warn-box small">
+          <strong>{t('Дрейф конфигурации')}</strong>
+          {peer.drift_files && peer.drift_files.length > 0
+            ? `: ${peer.drift_files.join(', ')}`
+            : ''}
+          {peer.last_drift_at ? ` · ${formatDate(peer.last_drift_at)}` : ''}
+        </div>
+      ) : null}
+
       <h4>{t('Политики ({count})', { count: peerPolicies.length })}</h4>
       {peerPolicies.length === 0 ? (
         <p className="muted">{t('Нет политик, затрагивающих этот peer.')}</p>

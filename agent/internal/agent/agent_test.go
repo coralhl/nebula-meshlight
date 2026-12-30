@@ -194,6 +194,129 @@ func TestStepApplyFailureReportsError(t *testing.T) {
 	}
 }
 
+func TestStepRevertsConfigDrift(t *testing.T) {
+	var stateRequests int
+	var sawIfNoneMatch []string
+	var hb api.HeartbeatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/state":
+			stateRequests++
+			sawIfNoneMatch = append(sawIfNoneMatch, r.Header.Get("If-None-Match"))
+			if r.Header.Get("If-None-Match") != "" {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"`+hashA+`"`)
+			_, _ = w.Write([]byte(stateJSON(hashA)))
+		case "/api/agent/v1/heartbeat":
+			_ = json.NewDecoder(r.Body).Decode(&hb)
+			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15}`))
+		}
+	}))
+	defer server.Close()
+
+	a, svc, cfgDir := newTestAgent(t, server.URL, false, false)
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("first step: %v", err)
+	}
+	if _, err := os.Stat(state.AppliedFilesPath(a.Cfg.DataDir)); err != nil {
+		t.Fatalf("manifest not written: %v", err)
+	}
+	configPath := filepath.Join(cfgDir, "config.yml")
+	original, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, []byte("TAMPERED"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("drift step: %v", err)
+	}
+	if len(sawIfNoneMatch) != 2 || sawIfNoneMatch[0] != "" || sawIfNoneMatch[1] != "" {
+		t.Fatalf("expected drift step to force state fetch without ETag, got %v", sawIfNoneMatch)
+	}
+	restored, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(restored) != string(original) {
+		t.Fatalf("config was not restored: %q", restored)
+	}
+	if hb.Status != "ok" || hb.DriftDetected {
+		t.Fatalf("unexpected heartbeat after revert: %+v", hb)
+	}
+	if len(svc.actions) != 2 || svc.actions[0] != "start" || (svc.actions[1] != "restart" && svc.actions[1] != "reload") {
+		t.Fatalf("unexpected service actions: %v", svc.actions)
+	}
+	if stateRequests != 2 {
+		t.Fatalf("expected 2 state requests, got %d", stateRequests)
+	}
+
+	// After revert, normal ETag polling resumes.
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("third step: %v", err)
+	}
+	if len(sawIfNoneMatch) != 3 || sawIfNoneMatch[2] != `"`+hashA+`"` {
+		t.Fatalf("expected ETag after revert, got %v", sawIfNoneMatch)
+	}
+}
+
+func TestStepReportsKeyDriftWithoutAcceptingNewBaseline(t *testing.T) {
+	var hb api.HeartbeatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/state":
+			if r.Header.Get("If-None-Match") != "" {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"`+hashA+`"`)
+			_, _ = w.Write([]byte(stateJSON(hashA)))
+		case "/api/agent/v1/heartbeat":
+			_ = json.NewDecoder(r.Body).Decode(&hb)
+			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15}`))
+		}
+	}))
+	defer server.Close()
+
+	a, _, cfgDir := newTestAgent(t, server.URL, false, true)
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("first step: %v", err)
+	}
+	keyPath := filepath.Join(cfgDir, "node.key")
+	if err := os.WriteFile(keyPath, []byte("REPLACED"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("drift step: %v", err)
+	}
+	if !hb.DriftDetected || hb.Status != "degraded" {
+		t.Fatalf("expected drift heartbeat, got %+v", hb)
+	}
+	if len(hb.DriftFiles) != 1 || hb.DriftFiles[0] != "node.key" {
+		t.Fatalf("unexpected drift files: %v", hb.DriftFiles)
+	}
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("second drift step: %v", err)
+	}
+	if !hb.DriftDetected {
+		t.Fatalf("key drift must persist until key restored: %+v", hb)
+	}
+
+	if err := os.WriteFile(keyPath, []byte("PRIVATE"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("recovered step: %v", err)
+	}
+	if hb.DriftDetected || hb.Status != "ok" {
+		t.Fatalf("expected drift cleared, got %+v", hb)
+	}
+}
+
 func TestStepStopsServiceOnDisabledPeer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)

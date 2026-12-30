@@ -171,6 +171,14 @@ export default function PeersPage() {
                           {peer.agent_status || 'error'}: {peer.last_error.slice(0, 80)}
                         </div>
                       ) : null}
+                      {peer.drift_detected ? (
+                        <div
+                          className="error-inline small"
+                          title={peer.drift_files?.join(', ') || 'drift'}
+                        >
+                          drift: {peer.drift_files?.join(', ') || 'detected'}
+                        </div>
+                      ) : null}
                     </td>
                     <td>{network.name}</td>
                     <td className="mono">{peer.ip}</td>

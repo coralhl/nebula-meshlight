@@ -1,6 +1,7 @@
 """Agent API schemas and desired state."""
 
 import math
+import re
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -188,6 +189,20 @@ class HeartbeatRequest(SchemaModel):
     last_error: str | None = Field(default=None, max_length=2000)
     telemetry: dict[str, float] | None = None
     logs: list[str] | None = Field(default=None, max_length=100)
+    drift_detected: bool | None = None
+    drift_files: list[str] | None = Field(default=None, max_length=20)
+
+    @field_validator("drift_files")
+    @classmethod
+    def _validate_drift_files(
+        cls, value: list[str] | None
+    ) -> list[str] | None:
+        if value is None:
+            return None
+        for name in value:
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", name):
+                raise ValueError("drift file name must be a simple basename")
+        return value
 
     @field_validator("logs")
     @classmethod

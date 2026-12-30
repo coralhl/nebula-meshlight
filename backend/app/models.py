@@ -119,6 +119,9 @@ class Node(Base):
     hostname = Column(String, nullable=True)
     agent_status = Column(String, nullable=True)
     last_error = Column(Text, nullable=True)
+    drift_detected = Column(Boolean, nullable=False, default=False)
+    drift_files = Column(JSON, nullable=True)
+    last_drift_at = Column(DateTime(timezone=True), nullable=True)
     agent_logs = Column(JSON, nullable=True)
     created_at = Column(
         DateTime(timezone=True), nullable=False, default=utcnow
