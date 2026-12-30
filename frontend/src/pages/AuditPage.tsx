@@ -229,7 +229,11 @@ export default function AuditPage() {
 
       <div className="card">
         <div className="filters">
-          <select value={networkFilter} onChange={(e) => setNetworkFilter(e.target.value)}>
+          <select
+            aria-label={t('Все сети')}
+            value={networkFilter}
+            onChange={(e) => setNetworkFilter(e.target.value)}
+          >
             <option value="">{t('Все сети')}</option>
             {networks.map((network) => (
               <option key={network.id} value={network.id}>
@@ -238,6 +242,7 @@ export default function AuditPage() {
             ))}
           </select>
           <input
+            aria-label={t('Поиск по действию, пользователю, объекту')}
             placeholder={t('Поиск по действию, пользователю, объекту')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}

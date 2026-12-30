@@ -10,10 +10,10 @@
   --text: #101828;
   --text-2: #344054;
   --muted: #667085;
-  --primary: #0e9f8e;
-  --primary-hover: #0b8577;
-  --primary-soft: rgba(14, 159, 142, 0.1);
-  --primary-border: rgba(14, 159, 142, 0.3);
+  --primary: #0c7f72;
+  --primary-hover: #0a6c62;
+  --primary-soft: rgba(12, 127, 114, 0.1);
+  --primary-border: rgba(12, 127, 114, 0.3);
   --on-primary: #ffffff;
   --danger: #d92d20;
   --danger-hover: #b42318;
@@ -2625,5 +2625,33 @@ input[type='checkbox'] {
 
   .sidebar .user-chip {
     justify-content: flex-start;
+  }
+}
+
+.modal:focus {
+  outline: none;
+}
+
+.nav-link:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

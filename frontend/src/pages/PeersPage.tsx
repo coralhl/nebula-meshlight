@@ -213,18 +213,27 @@ export default function PeersPage() {
       <div className="card">
         <div className="filters">
           <input
+            aria-label={t('Поиск по имени, IP, DNS')}
             placeholder={t('Поиск по имени, IP, DNS')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select
+            aria-label={t('Все статусы')}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
             <option value="">{t('Все статусы')}</option>
             <option value="active">{t('активен')}</option>
             <option value="disabled">{t('Отключён')}</option>
             <option value="revoked">{t('Отозван')}</option>
             <option value="pending">{t('Ожидает')}</option>
           </select>
-          <select value={osFilter} onChange={(e) => setOsFilter(e.target.value)}>
+          <select
+            aria-label={t('Все ОС')}
+            value={osFilter}
+            onChange={(e) => setOsFilter(e.target.value)}
+          >
             <option value="">{t('Все ОС')}</option>
             <option value="linux">Linux</option>
             <option value="windows">Windows</option>

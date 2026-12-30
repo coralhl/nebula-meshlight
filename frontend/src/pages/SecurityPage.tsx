@@ -6,6 +6,13 @@ import { StepUpCancelled, useStepUp } from '../stepup'
 import { ErrorBox, Loading, formatDate, useAsync } from '../components/ui'
 import { useI18n } from '../i18n'
 
+function formatShortDateTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${String(date.getFullYear()).slice(-2)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export default function SecurityPage() {
   const { t } = useI18n()
   const { refreshUser } = useAuth()
@@ -284,7 +291,7 @@ export default function SecurityPage() {
               required
             />
           </label>
-          <div className="form-actions">
+          <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
             <button className="btn btn-primary" type="submit" disabled={busy}>
               {t('Создать токен')}
             </button>
@@ -307,10 +314,17 @@ export default function SecurityPage() {
                 {tokens.map((token) => (
                   <tr key={token.id}>
                     <td>{token.name}</td>
-                    <td className="small nowrap" title={formatDate(token.created_at)}>{formatDate(token.created_at)}</td>
-                    <td className="small nowrap" title={formatDate(token.expires_at)}>{formatDate(token.expires_at)}</td>
-                    <td className="small nowrap" title={token.last_used_at ? formatDate(token.last_used_at) : undefined}>
-                      {token.last_used_at ? formatDate(token.last_used_at) : '—'}
+                    <td className="small nowrap" title={formatDate(token.created_at)}>
+                      {formatShortDateTime(token.created_at)}
+                    </td>
+                    <td className="small nowrap" title={formatDate(token.expires_at)}>
+                      {formatShortDateTime(token.expires_at)}
+                    </td>
+                    <td
+                      className="small nowrap"
+                      title={token.last_used_at ? formatDate(token.last_used_at) : undefined}
+                    >
+                      {token.last_used_at ? formatShortDateTime(token.last_used_at) : '—'}
                     </td>
                     <td>
                       <span className={`badge ${token.revoked_at ? 'badge-off' : 'badge-ok'}`}>
