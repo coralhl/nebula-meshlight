@@ -4,6 +4,18 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'app/**'
+      - 'web/**'
+      - 'agent/**'
+      - 'alembic/**'
+      - 'alembic.ini'
+      - 'requirements.txt'
+      - 'scripts/**'
+      - 'deploy/docker-entrypoint.sh'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/build-n-publish.yml'
   workflow_dispatch:
 
 env:
