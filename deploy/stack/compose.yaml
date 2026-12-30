@@ -31,5 +31,28 @@ services:
     ports:
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8300}:8300"
 
+  lighthouse:
+    image: ${APP_IMAGE:-reg.xciii.ru/coral/nebula-meshlight:latest}
+    restart: unless-stopped
+    hostname: home-docker
+    user: "0:0"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    entrypoint: ["/app/bin/nebula-agent"]
+    command: ["run", "--data-dir", "/var/lib/nebula-agent"]
+    depends_on:
+      app:
+        condition: service_started
+    volumes:
+      - lighthouse_data:/var/lib/nebula-agent
+      - lighthouse_config:/etc/nebula
+    ports:
+      - "${LH_BIND:-0.0.0.0}:${LH_PORT:-4243}:4242/udp"
+
 volumes:
   pgdata:
+  lighthouse_data:
+  lighthouse_config:
