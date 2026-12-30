@@ -198,6 +198,32 @@ def heartbeat(
     peer.hostname = payload.hostname
     peer.agent_status = payload.status
     peer.last_error = payload.last_error
+    if payload.checkin_interval_seconds is not None:
+        peer.checkin_interval_seconds = payload.checkin_interval_seconds
+    if payload.peer_reachability and peer.is_lighthouse:
+        target_ids = []
+        for key in payload.peer_reachability:
+            try:
+                target_ids.append(int(key))
+            except ValueError:
+                continue
+        if target_ids:
+            targets = (
+                db.query(models.Node)
+                .filter(
+                    models.Node.network_id == peer.network_id,
+                    models.Node.id.in_(target_ids),
+                    models.Node.id != peer.id,
+                    models.Node.status == "active",
+                )
+                .all()
+            )
+            checked_at = peer.last_seen
+            for target in targets:
+                target.lighthouse_reachable = bool(
+                    payload.peer_reachability[str(target.id)]
+                )
+                target.lighthouse_checked_at = checked_at
     drift_started = False
     if payload.drift_detected is not None:
         was_drift = bool(peer.drift_detected)

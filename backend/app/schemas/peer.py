@@ -16,6 +16,7 @@ from .common import (
 
 PeerStatus = Literal["pending", "active", "disabled", "revoked"]
 AgentStatus = Literal["ok", "applying", "error", "degraded"]
+Presence = Literal["active", "idle", "offline", "re-enroll", "unknown"]
 
 
 class PeerOut(ORMModel):
@@ -31,6 +32,11 @@ class PeerOut(ORMModel):
     lighthouse_endpoint: str | None
     status: PeerStatus
     last_seen: datetime | None
+    online: bool
+    presence: Presence
+    checkin_interval_seconds: int | None
+    lighthouse_reachable: bool | None
+    lighthouse_checked_at: datetime | None
     agent_status: AgentStatus | None
     last_error: str | None
     drift_detected: bool
@@ -94,12 +100,14 @@ class NetworkStatusPeerCounts(SchemaModel):
     total: int = Field(ge=0)
     online: int = Field(ge=0)
     offline: int = Field(ge=0)
+    by_presence: dict[str, int] = Field(default_factory=dict)
 
 
 class LighthouseStatus(SchemaModel):
     peer_id: int
     name: str
     online: bool
+    presence: Presence
     endpoint: str
 
 
@@ -107,6 +115,7 @@ class RelayStatus(SchemaModel):
     peer_id: int
     name: str
     online: bool
+    presence: Presence
 
 
 class DnsStatus(SchemaModel):
@@ -144,5 +153,6 @@ __all__ = [
     "PeerStatus",
     "PeerTokenOut",
     "PeerUpdate",
+    "Presence",
     "RelayStatus",
 ]

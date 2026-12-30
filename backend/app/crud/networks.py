@@ -1,6 +1,6 @@
 """Network CRUD and status logic."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -8,20 +8,25 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.errors import ApiError
-
-ONLINE_THRESHOLD_SECONDS = 45
+from app.utils.presence import presence_state
 
 
 def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _is_online(last_seen: datetime | None, now: datetime) -> bool:
-    if last_seen is None:
-        return False
-    if last_seen.tzinfo is None:
-        last_seen = last_seen.replace(tzinfo=timezone.utc)
-    return last_seen >= now - timedelta(seconds=ONLINE_THRESHOLD_SECONDS)
+def _presence(peer: models.Node, now: datetime) -> str:
+    return presence_state(
+        peer.last_seen,
+        peer.checkin_interval_seconds,
+        peer.lighthouse_reachable,
+        peer.lighthouse_checked_at,
+        now=now,
+    )
+
+
+def _is_online(peer: models.Node, now: datetime) -> bool:
+    return _presence(peer, now) == "active"
 
 
 def get_network_or_404(db: Session, network_id: int) -> models.Network:
@@ -161,13 +166,18 @@ def network_status(db: Session, network_id: int) -> schemas.NetworkStatus:
         )
         .all()
     )
-    online = sum(1 for peer in peers if _is_online(peer.last_seen, now))
+    presences = {peer.id: _presence(peer, now) for peer in peers}
+    online = sum(1 for state in presences.values() if state == "active")
+    by_presence: dict[str, int] = {}
+    for state in presences.values():
+        by_presence[state] = by_presence.get(state, 0) + 1
 
     lighthouses = [
         schemas.LighthouseStatus(
             peer_id=peer.id,
             name=peer.name,
-            online=_is_online(peer.last_seen, now),
+            online=presences[peer.id] == "active",
+            presence=presences[peer.id],
             endpoint=peer.lighthouse_endpoint or "",
         )
         for peer in peers
@@ -177,7 +187,8 @@ def network_status(db: Session, network_id: int) -> schemas.NetworkStatus:
         schemas.RelayStatus(
             peer_id=peer.id,
             name=peer.name,
-            online=_is_online(peer.last_seen, now),
+            online=presences[peer.id] == "active",
+            presence=presences[peer.id],
         )
         for peer in peers
         if peer.is_relay
@@ -193,6 +204,7 @@ def network_status(db: Session, network_id: int) -> schemas.NetworkStatus:
             total=len(peers),
             online=online,
             offline=len(peers) - online,
+            by_presence=by_presence,
         ),
         lighthouses=lighthouses,
         relays=relays,

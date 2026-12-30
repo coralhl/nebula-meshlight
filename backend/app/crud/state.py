@@ -140,6 +140,25 @@ def compile_desired_state(
     inbound_rules: list[dict] = []
     outbound_rules: list[dict] = []
 
+    # --- Lighthouse reachability probes (ICMP diagnostics) ---
+    if peer.is_lighthouse:
+        for target_peer in active_peers:
+            if target_peer.id == peer.id:
+                continue
+            # Symmetric ICMP diagnostics between the lighthouse and each peer.
+            outbound_rules.append(
+                _rule("any", "icmp", {"host": target_peer.name})
+            )
+            inbound_rules.append(
+                _rule("any", "icmp", {"host": target_peer.name})
+            )
+    for lighthouse in lighthouses:
+        if lighthouse.id == peer.id:
+            continue
+        inbound_rules.append(
+            _rule("any", "icmp", {"host": lighthouse.name})
+        )
+
     # --- Policies ---
     policies = (
         db.query(models.Policy)
@@ -505,6 +524,16 @@ def compile_desired_state(
     ca = db.get(models.CA, network.ca_id)
     ca_crt = ca.crt if ca else ""
 
+    probe_targets = (
+        [
+            {"peer_id": target_peer.id, "ip": target_peer.ip}
+            for target_peer in active_peers
+            if target_peer.id != peer.id
+        ]
+        if peer.is_lighthouse
+        else []
+    )
+
     payload = {
         "peer": {
             "id": peer.id,
@@ -515,6 +544,7 @@ def compile_desired_state(
         "nebula_config": nebula_yaml,
         "cert": peer.cert or "",
         "ca_crt": ca_crt,
+        "probe_targets": probe_targets,
         "dns": dns_state.model_dump(),
         "os": os_state.model_dump(),
     }

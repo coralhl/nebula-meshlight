@@ -1,6 +1,6 @@
 import type { Group, Network, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
 import { useI18n } from '../i18n'
-import { formatDate } from './ui'
+import { formatDate, presenceBadgeClass, presenceLabel } from './ui'
 import {
   policiesForPeer,
   policyDestinationLabel,
@@ -83,8 +83,23 @@ export function PeerCardContent({
           {peer.agent_status || '—'}
           {peer.agent_version ? ` · v${peer.agent_version}` : ''}
         </dd>
+        <dt>{t('Доступность')}</dt>
+        <dd>
+          <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
+            {presenceLabel(peer.presence, t)}
+          </span>
+        </dd>
         <dt>Last seen</dt>
         <dd>{formatDate(peer.last_seen)}</dd>
+        {peer.lighthouse_reachable !== null ? (
+          <>
+            <dt>{t('Проверка lighthouse')}</dt>
+            <dd>
+              {peer.lighthouse_reachable ? t('доступен') : t('недоступен')}
+              {peer.lighthouse_checked_at ? ` · ${formatDate(peer.lighthouse_checked_at)}` : ''}
+            </dd>
+          </>
+        ) : null}
         <dt>State version</dt>
         <dd>{peer.applied_state_version ?? '—'}</dd>
         <dt>Lighthouse endpoint</dt>

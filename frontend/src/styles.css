@@ -1260,6 +1260,12 @@ input[type='checkbox'] {
   stroke-width: 2;
 }
 
+.status-idle {
+  fill: #f79009;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
 .status-offline {
   fill: #98a2b3;
   stroke: var(--surface);
@@ -1965,6 +1971,10 @@ input[type='checkbox'] {
 
 .map-peer-dot.online {
   background: #12b76a;
+}
+
+.map-peer-dot.idle {
+  background: #f79009;
 }
 
 .map-peer-item-name {

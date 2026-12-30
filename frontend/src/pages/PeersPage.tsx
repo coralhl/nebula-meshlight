@@ -11,15 +11,18 @@ import type {
   Route,
 } from '../types'
 import type { LayoutContext } from '../layout'
-import { ErrorBox, Loading, Modal, NoNetwork, formatDate, useAsync } from '../components/ui'
+import {
+  ErrorBox,
+  Loading,
+  Modal,
+  NoNetwork,
+  formatDate,
+  presenceBadgeClass,
+  presenceLabel,
+  useAsync,
+} from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
-
-function isOnline(peer: Peer): boolean {
-  if (!peer.last_seen) return false
-  const ts = new Date(peer.last_seen).getTime()
-  return Date.now() - ts < 45_000
-}
 
 export default function PeersPage() {
   const { network } = useOutletContext<LayoutContext>()
@@ -203,8 +206,8 @@ export default function PeersPage() {
                         {peer.status}
                       </span>{' '}
                       {peer.status === 'active' ? (
-                        <span className={`badge ${isOnline(peer) ? 'badge-ok' : 'badge-off'}`}>
-                          {isOnline(peer) ? 'online' : 'offline'}
+                        <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
+                          {presenceLabel(peer.presence, t)}
                         </span>
                       ) : null}
                     </td>

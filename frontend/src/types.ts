@@ -56,6 +56,11 @@ export interface Peer {
   lighthouse_endpoint: string | null
   status: PeerStatus
   last_seen: string | null
+  online: boolean
+  presence: 'active' | 'idle' | 'offline' | 're-enroll' | 'unknown'
+  checkin_interval_seconds: number | null
+  lighthouse_reachable: boolean | null
+  lighthouse_checked_at: string | null
   agent_status: string | null
   last_error: string | null
   drift_detected: boolean
@@ -171,9 +176,25 @@ export interface DnsRecord {
 export interface NetworkStatus {
   network_id: number
   state_version: number
-  peers: { total: number; online: number; offline: number }
-  lighthouses: { peer_id: number; name: string; online: boolean; endpoint: string }[]
-  relays: { peer_id: number; name: string; online: boolean }[]
+  peers: {
+    total: number
+    online: number
+    offline: number
+    by_presence: Record<string, number>
+  }
+  lighthouses: {
+    peer_id: number
+    name: string
+    online: boolean
+    presence: 'active' | 'idle' | 'offline' | 're-enroll' | 'unknown'
+    endpoint: string
+  }[]
+  relays: {
+    peer_id: number
+    name: string
+    online: boolean
+    presence: 'active' | 'idle' | 'offline' | 're-enroll' | 'unknown'
+  }[]
   dns: { domain: string | null; servers: string[] }
 }
 

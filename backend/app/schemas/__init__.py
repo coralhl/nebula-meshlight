@@ -12,6 +12,7 @@ from .agent import (
     HeartbeatResponse,
     OsState,
     PeerStateInfo,
+    ProbeTargetState,
     ResolverState,
 )
 from .auth import LoginResponse, UserOut
@@ -32,6 +33,7 @@ from .peer import (
     PeerStatus,
     PeerTokenOut,
     PeerUpdate,
+    Presence,
     RelayStatus,
 )
 from .policy import PolicyCreate, PolicyOut, PolicyProto, PolicyUpdate, normalize_ports
@@ -91,6 +93,8 @@ __all__ = [
     "PeerTokenOut",
     "PeerUpdate",
     "PolicyCreate",
+    "Presence",
+    "ProbeTargetState",
     "PolicyOut",
     "PolicyProto",
     "PolicyUpdate",

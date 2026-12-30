@@ -113,6 +113,9 @@ class Node(Base):
     agent_token_hash = Column(String, nullable=True)
     status = Column(String, nullable=False, default="pending")
     last_seen = Column(DateTime(timezone=True), nullable=True)
+    checkin_interval_seconds = Column(Integer, nullable=True)
+    lighthouse_reachable = Column(Boolean, nullable=True)
+    lighthouse_checked_at = Column(DateTime(timezone=True), nullable=True)
     applied_state_hash = Column(String, nullable=True)
     applied_state_version = Column(Integer, nullable=True)
     agent_version = Column(String, nullable=True)
@@ -139,6 +142,21 @@ class Node(Base):
     @property
     def group_ids(self) -> list[int]:
         return sorted(group.id for group in self.groups)
+
+    @property
+    def presence(self) -> str:
+        from app.utils.presence import presence_state
+
+        return presence_state(
+            self.last_seen,
+            self.checkin_interval_seconds,
+            self.lighthouse_reachable,
+            self.lighthouse_checked_at,
+        )
+
+    @property
+    def online(self) -> bool:
+        return self.presence == "active"
 
 
 class Group(Base):

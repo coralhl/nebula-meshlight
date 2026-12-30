@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"nebula-meshlight/agent/internal/logging"
 	"nebula-meshlight/agent/internal/nebulactl"
 	"nebula-meshlight/agent/internal/osconfig"
+	"nebula-meshlight/agent/internal/reachability"
 	"nebula-meshlight/agent/internal/state"
 )
 
@@ -27,13 +29,18 @@ type Agent struct {
 	Applied  config.AppliedState
 	first    bool
 
-	DNS         *dns.Manager
-	OS          *osconfig.Applier
-	Log         *logging.Logger
-	lastState   *api.State
-	lastOSHash  string
-	driftActive bool
-	driftFiles  []string
+	DNS           *dns.Manager
+	OS            *osconfig.Applier
+	Log           *logging.Logger
+	lastState     *api.State
+	lastOSHash    string
+	driftActive   bool
+	driftFiles    []string
+	Prober        reachability.Prober
+	ProbeInterval time.Duration
+	lastProbe     time.Time
+	probeResults  map[int]bool
+	pollSeconds   int
 }
 
 // New builds an agent from persisted configuration.
@@ -80,16 +87,18 @@ func New(cfg *config.AgentConfig, version string) (*Agent, error) {
 	osApplier := osconfig.NewRoot(nebulactl.ExecRunner{}, cfg.OSRoot)
 	osApplier.Log = logger
 	return &Agent{
-		Cfg:      cfg,
-		Client:   api.New(cfg.ManagementURL, 20*time.Second),
-		Applier:  applier,
-		Version:  version,
-		Hostname: hostname,
-		Applied:  applied,
-		first:    true,
-		DNS:      dnsManager,
-		OS:       osApplier,
-		Log:      logger,
+		Cfg:           cfg,
+		Client:        api.New(cfg.ManagementURL, 20*time.Second),
+		Applier:       applier,
+		Version:       version,
+		Hostname:      hostname,
+		Applied:       applied,
+		first:         true,
+		DNS:           dnsManager,
+		OS:            osApplier,
+		Log:           logger,
+		ProbeInterval: 30 * time.Second,
+		pollSeconds:   15,
 	}, nil
 }
 
@@ -181,6 +190,41 @@ func (a *Agent) recordAppliedFiles(desired *api.State) {
 	}
 	if err := state.SaveAppliedFiles(a.Cfg.DataDir, manifest); err != nil {
 		a.Log.Warn("save applied files manifest failed", "error", err)
+	}
+}
+
+func (a *Agent) maybeProbe(ctx context.Context) {
+	if a.lastState == nil || len(a.lastState.ProbeTargets) == 0 {
+		a.probeResults = nil
+		return
+	}
+	interval := a.ProbeInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	if !a.lastProbe.IsZero() && time.Since(a.lastProbe) < interval {
+		return
+	}
+	prober := a.Prober
+	if prober == nil {
+		prober = reachability.NewICMPProber(time.Second)
+	}
+	a.probeResults = reachability.ProbeAll(
+		ctx, prober, a.lastState.ProbeTargets, 16,
+	)
+	a.lastProbe = time.Now()
+	reachable := 0
+	for _, ok := range a.probeResults {
+		if ok {
+			reachable++
+		}
+	}
+	if a.Log != nil {
+		a.Log.Debug(
+			"reachability probe completed",
+			"targets", len(a.lastState.ProbeTargets),
+			"reachable", reachable,
+		)
 	}
 }
 
@@ -295,21 +339,35 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		}
 	}
 
+	a.maybeProbe(ctx)
+
 	hash := a.Applied.StateHash
 	if hash == "" {
 		hash = zeroHash()
 	}
+	pollSeconds := a.pollSeconds
+	if pollSeconds <= 0 {
+		pollSeconds = 15
+	}
 	hbReq := api.HeartbeatRequest{
-		AppliedStateVersion: a.Applied.StateVersion,
-		AppliedStateHash:    hash,
-		AgentVersion:        a.Version,
-		Hostname:            a.Hostname,
-		Status:              status,
-		Logs:                a.Log.Recent(),
-		DriftDetected:       a.driftActive,
+		AppliedStateVersion:    a.Applied.StateVersion,
+		AppliedStateHash:       hash,
+		AgentVersion:           a.Version,
+		Hostname:               a.Hostname,
+		Status:                 status,
+		Logs:                   a.Log.Recent(),
+		DriftDetected:          a.driftActive,
+		CheckinIntervalSeconds: pollSeconds,
 	}
 	if len(a.driftFiles) > 0 {
 		hbReq.DriftFiles = append([]string(nil), a.driftFiles...)
+	}
+	if len(a.probeResults) > 0 {
+		reachabilityMap := make(map[string]bool, len(a.probeResults))
+		for peerID, reachable := range a.probeResults {
+			reachabilityMap[strconv.Itoa(peerID)] = reachable
+		}
+		hbReq.PeerReachability = reachabilityMap
 	}
 	if lastError != "" {
 		value := lastError
@@ -336,6 +394,10 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	}
 	if (status == "error" || status == "degraded") && poll > 5*time.Second {
 		poll = 5 * time.Second
+	}
+	a.pollSeconds = int(poll / time.Second)
+	if a.pollSeconds <= 0 {
+		a.pollSeconds = 15
 	}
 	return poll, nil
 }

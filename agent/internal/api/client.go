@@ -93,16 +93,22 @@ type OSState struct {
 	ExitNode ExitNodeState  `json:"exit_node"`
 }
 
+type ProbeTarget struct {
+	PeerID int    `json:"peer_id"`
+	IP     string `json:"ip"`
+}
+
 // State is the desired state returned by GET /api/agent/v1/state.
 type State struct {
-	StateVersion int      `json:"state_version"`
-	StateHash    string   `json:"state_hash"`
-	Peer         PeerInfo `json:"peer"`
-	NebulaConfig string   `json:"nebula_config"`
-	Cert         string   `json:"cert"`
-	CACrt        string   `json:"ca_crt"`
-	DNS          DNSState `json:"dns"`
-	OS           OSState  `json:"os"`
+	StateVersion int           `json:"state_version"`
+	StateHash    string        `json:"state_hash"`
+	Peer         PeerInfo      `json:"peer"`
+	NebulaConfig string        `json:"nebula_config"`
+	Cert         string        `json:"cert"`
+	CACrt        string        `json:"ca_crt"`
+	ProbeTargets []ProbeTarget `json:"probe_targets,omitempty"`
+	DNS          DNSState      `json:"dns"`
+	OS           OSState       `json:"os"`
 }
 
 // EnrollRequest is the body for POST /api/agent/v1/enroll.
@@ -125,16 +131,18 @@ type EnrollResponse struct {
 
 // HeartbeatRequest is the body for POST /api/agent/v1/heartbeat.
 type HeartbeatRequest struct {
-	AppliedStateVersion int                `json:"applied_state_version"`
-	AppliedStateHash    string             `json:"applied_state_hash"`
-	AgentVersion        string             `json:"agent_version"`
-	Hostname            string             `json:"hostname"`
-	Status              string             `json:"status"`
-	LastError           *string            `json:"last_error"`
-	Telemetry           map[string]float64 `json:"telemetry,omitempty"`
-	Logs                []string           `json:"logs,omitempty"`
-	DriftDetected       bool               `json:"drift_detected"`
-	DriftFiles          []string           `json:"drift_files,omitempty"`
+	AppliedStateVersion    int                `json:"applied_state_version"`
+	AppliedStateHash       string             `json:"applied_state_hash"`
+	AgentVersion           string             `json:"agent_version"`
+	Hostname               string             `json:"hostname"`
+	Status                 string             `json:"status"`
+	LastError              *string            `json:"last_error"`
+	Telemetry              map[string]float64 `json:"telemetry,omitempty"`
+	Logs                   []string           `json:"logs,omitempty"`
+	DriftDetected          bool               `json:"drift_detected"`
+	DriftFiles             []string           `json:"drift_files,omitempty"`
+	CheckinIntervalSeconds int                `json:"checkin_interval_seconds"`
+	PeerReachability       map[string]bool    `json:"peer_reachability,omitempty"`
 }
 
 // AgentUpdateInfo describes the latest agent binary available on the server.

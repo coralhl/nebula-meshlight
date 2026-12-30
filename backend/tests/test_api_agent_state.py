@@ -229,7 +229,9 @@ def test_desired_state_compiler_topology_policies_routes_dns(
     assert web_cfg["firewall"]["inbound"] == [
         {"port": "any", "proto": "any", "group": "db", "local_cidr": "192.168.10.0/24"},
         {"port": "any", "proto": "any", "group": "web", "local_cidr": "192.168.10.0/24"},
+        {"port": "any", "proto": "icmp", "host": "lh1"},
     ]
+    assert web_state["probe_targets"] == []
     assert web_state["dns"] == {
         "role": "client",
         "domain": "office.nebula",
@@ -261,7 +263,8 @@ def test_desired_state_compiler_topology_policies_routes_dns(
         {"route": "192.168.10.0/24", "via": "10.50.0.3"},
     ]
     assert db_cfg["firewall"]["inbound"] == [
-        {"port": 5432, "proto": "tcp", "group": "web"}
+        {"port": 5432, "proto": "tcp", "group": "web"},
+        {"port": "any", "proto": "icmp", "host": "lh1"},
     ]
     # Outbound: two route gateways, DNS, and no policy outbound (db is not source web).
     assert {
@@ -288,10 +291,25 @@ def test_desired_state_compiler_topology_policies_routes_dns(
     lh_cfg = yaml.safe_load(lh_state["nebula_config"])
     assert lh_cfg["lighthouse"] == {"am_lighthouse": True, "hosts": []}
     assert lh_cfg["static_host_map"] == {}
-    assert lh_cfg["firewall"]["inbound"] == [
+    lh_inbound = lh_cfg["firewall"]["inbound"]
+    lh_outbound = lh_cfg["firewall"]["outbound"]
+    for dns_rule in (
         {"port": 53, "proto": "tcp", "host": "any"},
         {"port": 53, "proto": "udp", "host": "any"},
+    ):
+        assert dns_rule in lh_inbound
+    for peer_name in ("relay1", "web", "db", "exit1"):
+        icmp_rule = {"port": "any", "proto": "icmp", "host": peer_name}
+        assert icmp_rule in lh_inbound
+        assert icmp_rule in lh_outbound
+    icmp_inbound = [
+        rule for rule in lh_inbound if rule.get("proto") == "icmp"
     ]
+    assert all(rule["host"] != "lh1" for rule in icmp_inbound)
+    assert all(rule["host"] != "old" for rule in icmp_inbound)
+    lh_targets = {item["peer_id"] for item in lh_state["probe_targets"]}
+    assert web_id in lh_targets and db_id in lh_targets and lh_id not in lh_targets
+    assert all(set(item) == {"peer_id", "ip"} for item in lh_state["probe_targets"])
     assert lh_state["dns"]["role"] == "server"
     assert lh_state["dns"]["listen"] == "10.50.0.1:53"
     fqdns = [record["fqdn"] for record in lh_state["dns"]["records"]]

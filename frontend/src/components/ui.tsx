@@ -106,3 +106,24 @@ export function groupLabel(groupId: number | null, groups: { id: number; name: s
   if (groupId === null) return 'any'
   return groups.find((g) => g.id === groupId)?.name ?? `#${groupId}`
 }
+
+export function presenceLabel(presence: string | null | undefined, t: (key: string) => string): string {
+  switch (presence) {
+    case 'active':
+      return t('активен')
+    case 'idle':
+      return t('простаивает')
+    case 'offline':
+      return t('офлайн')
+    case 're-enroll':
+      return t('требует переустановки')
+    default:
+      return t('неизвестно')
+  }
+}
+
+export function presenceBadgeClass(presence: string | null | undefined): string {
+  if (presence === 'active') return 'badge-ok'
+  if (presence === 'idle') return 'badge-warn'
+  return 'badge-off'
+}

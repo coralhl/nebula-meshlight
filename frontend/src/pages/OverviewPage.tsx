@@ -1,7 +1,7 @@
 import { useOutletContext } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api } from '../api'
-import { ErrorBox, Loading, NoNetwork } from '../components/ui'
+import { ErrorBox, Loading, NoNetwork, presenceLabel } from '../components/ui'
 import type { LayoutContext } from '../layout'
 import { useAsync } from '../components/ui'
 
@@ -43,6 +43,11 @@ export default function OverviewPage() {
                   offline: status.peers.offline,
                 })}
               </div>
+              <div className="muted small">
+                {(['active', 'idle', 'offline', 're-enroll'] as const)
+                  .map((p) => `${presenceLabel(p, t)}: ${status.peers.by_presence[p] ?? 0}`)
+                  .join(' · ')}
+              </div>
             </div>
             <div className="stat-card">
               <div className="stat-value">{status.lighthouses.length}</div>
@@ -81,7 +86,7 @@ export default function OverviewPage() {
                       <td className="mono">{lh.endpoint}</td>
                       <td>
                         <span className={lh.online ? 'badge badge-ok' : 'badge badge-off'}>
-                          {lh.online ? 'online' : 'offline'}
+                          {presenceLabel(lh.presence, t)}
                         </span>
                       </td>
                     </tr>

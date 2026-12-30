@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import { api } from '../api'
 import type { Group, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
 import type { LayoutContext } from '../layout'
-import { ErrorBox, Loading, NoNetwork, useAsync } from '../components/ui'
+import { ErrorBox, Loading, NoNetwork, presenceLabel, useAsync } from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
 
@@ -55,11 +55,6 @@ function initials(name: string) {
   const parts = cleaned.split(/\s+/)
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
   return cleaned.slice(0, 2).toUpperCase()
-}
-
-function isOnline(peer: Peer) {
-  if (!peer.last_seen || peer.status !== 'active') return false
-  return Date.now() - new Date(peer.last_seen).getTime() < 45_000
 }
 
 function rectEdge(from: Point, to: Point, halfW: number, halfH: number): Point {
@@ -419,7 +414,7 @@ export default function MapPage() {
   if (!network) return <NoNetwork />
 
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
-  const onlineCount = map?.activePeers.filter(isOnline).length ?? 0
+  const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
   const totalEdgeLabels = (map?.policyEdges.size ?? 0) + (map?.resourcePolicyEdges.size ?? 0)
   const showEdgeLabels = totalEdgeLabels <= 16
@@ -839,7 +834,6 @@ export default function MapPage() {
                       if (!pos) return null
                       const roleClass = peerRoleClass(peer)
                       const selected = selectedId === peer.id
-                      const online = isOnline(peer)
                       const meta = peer.is_lighthouse
                         ? 'lighthouse'
                         : peer.is_relay
@@ -886,13 +880,19 @@ export default function MapPage() {
                             cx={NODE_W / 2 - 16}
                             cy={-NODE_H / 2 + 16}
                             r={5}
-                            className={online ? 'status-online' : 'status-offline'}
+                            className={
+                              peer.presence === 'active'
+                                ? 'status-online'
+                                : peer.presence === 'idle'
+                                  ? 'status-idle'
+                                  : 'status-offline'
+                            }
                           />
                           <title>
                             {peer.name} · {peer.ip}
                             {peer.is_lighthouse ? ' · lighthouse' : ''}
                             {peer.is_relay ? ' · relay' : ''}
-                            {online ? ' · online' : ' · offline'}
+                            {` · ${presenceLabel(peer.presence, t)}`}
                           </title>
                         </g>
                       )
@@ -933,7 +933,10 @@ export default function MapPage() {
                   {map?.activePeers.map((peer) => (
                     <li key={peer.id}>
                       <button type="button" className="map-peer-item" onClick={() => setSelectedId(peer.id)}>
-                        <span className={`map-peer-dot ${isOnline(peer) ? 'online' : 'offline'}`} />
+                        <span
+                          className={`map-peer-dot ${peer.presence === 'active' ? 'online' : peer.presence === 'idle' ? 'idle' : 'offline'}`}
+                          title={presenceLabel(peer.presence, t)}
+                        />
                         <span className="map-peer-item-name">{peer.name}</span>
                         <span className="mono muted">{peer.ip}</span>
                       </button>

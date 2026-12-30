@@ -136,6 +136,11 @@ class OsState(SchemaModel):
     exit_node: ExitNodeState = Field(default_factory=ExitNodeState)
 
 
+class ProbeTargetState(SchemaModel):
+    peer_id: int = Field(ge=1)
+    ip: str
+
+
 class AgentStateResponse(ORMModel):
     state_version: int = Field(ge=0)
     state_hash: str
@@ -143,6 +148,7 @@ class AgentStateResponse(ORMModel):
     nebula_config: str
     cert: str
     ca_crt: str
+    probe_targets: list[ProbeTargetState] = Field(default_factory=list)
     dns: DnsState
     os: OsState
 
@@ -191,6 +197,24 @@ class HeartbeatRequest(SchemaModel):
     logs: list[str] | None = Field(default=None, max_length=100)
     drift_detected: bool | None = None
     drift_files: list[str] | None = Field(default=None, max_length=20)
+    checkin_interval_seconds: int | None = Field(
+        default=None, ge=1, le=3600
+    )
+    peer_reachability: dict[str, bool] | None = Field(
+        default=None, max_length=500
+    )
+
+    @field_validator("peer_reachability")
+    @classmethod
+    def _validate_peer_reachability(
+        cls, value: dict[str, bool] | None
+    ) -> dict[str, bool] | None:
+        if value is None:
+            return None
+        for key in value:
+            if not re.fullmatch(r"[1-9][0-9]*", key):
+                raise ValueError("peer_reachability keys must be peer IDs")
+        return value
 
     @field_validator("drift_files")
     @classmethod
@@ -264,5 +288,6 @@ __all__ = [
     "HeartbeatResponse",
     "OsState",
     "PeerStateInfo",
+    "ProbeTargetState",
     "ResolverState",
 ]

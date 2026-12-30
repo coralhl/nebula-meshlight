@@ -291,12 +291,18 @@ def test_network_status_and_delete_rules(
     )
     assert status_resp.status_code == 200
     status = status_resp.json()
-    assert status["peers"] == {"total": 2, "online": 1, "offline": 1}
+    assert status["peers"] == {
+        "total": 2,
+        "online": 1,
+        "offline": 1,
+        "by_presence": {"active": 1, "offline": 1},
+    }
     assert status["lighthouses"] == [
         {
             "peer_id": status["lighthouses"][0]["peer_id"],
             "name": "lh1",
             "online": True,
+            "presence": "active",
             "endpoint": "vpn.example.com:4242",
         }
     ]
