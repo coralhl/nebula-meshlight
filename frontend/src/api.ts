@@ -1,4 +1,7 @@
 import type {
+  AgentRelease,
+  AgentReleaseScanResult,
+  AgentRollout,
   ApiToken,
   ApiTokenSecret,
   AuditEvent,
@@ -461,6 +464,42 @@ export const api = {
     const query = networkId ? `?network_id=${networkId}` : ''
     return request<UpdatesInfo>(`/v1/updates${query}`)
   },
+  getAgentReleases: () => request<AgentRelease[]>('/v1/updates/releases'),
+  scanAgentReleases: (stepUpToken: string) =>
+    request<AgentReleaseScanResult>('/v1/updates/releases/scan', {
+      method: 'POST',
+      stepUpToken,
+    }),
+  getRollouts: () => request<AgentRollout[]>('/v1/updates/rollouts'),
+  createRollout: (
+    data: {
+      release_id: number
+      network_id?: number | null
+      group_id?: number | null
+      canary_percent: number
+    },
+    stepUpToken: string,
+  ) =>
+    request<AgentRollout>('/v1/updates/rollouts', {
+      method: 'POST',
+      body: data,
+      stepUpToken,
+    }),
+  pauseRollout: (id: number, stepUpToken: string) =>
+    request<AgentRollout>(`/v1/updates/rollouts/${id}/pause`, {
+      method: 'POST',
+      stepUpToken,
+    }),
+  resumeRollout: (id: number, stepUpToken: string) =>
+    request<AgentRollout>(`/v1/updates/rollouts/${id}/resume`, {
+      method: 'POST',
+      stepUpToken,
+    }),
+  rollbackRollout: (id: number, stepUpToken: string) =>
+    request<AgentRollout>(`/v1/updates/rollouts/${id}/rollback`, {
+      method: 'POST',
+      stepUpToken,
+    }),
   listUsers: () => request<User[]>('/v1/users'),
   updateUser: (id: number, data: { role?: UserRole; network_ids?: number[] }) =>
     request<User>(`/v1/users/${id}`, { method: 'PATCH', body: data }),

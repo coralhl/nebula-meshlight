@@ -695,6 +695,107 @@ class ApiToken(Base):
     user = relationship("User")
 
 
+
+class AgentRelease(Base):
+    """Signed release manifest for the peer agent."""
+
+    __tablename__ = "agent_releases"
+    __table_args__ = (
+        UniqueConstraint("version", name="uq_agent_releases_version"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    version = Column(String(64), nullable=False)
+    manifest = Column(Text, nullable=False)
+    signature = Column(Text, nullable=False)
+    manifest_sha256 = Column(String(64), nullable=False)
+    created_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+class AgentRollout(Base):
+    """Staged rollout of a signed agent release to peers."""
+
+    __tablename__ = "agent_rollouts"
+
+    id = Column(Integer, primary_key=True)
+    release_id = Column(
+        Integer, ForeignKey("agent_releases.id"), nullable=False, index=True
+    )
+    previous_release_id = Column(
+        Integer, ForeignKey("agent_releases.id"), nullable=True
+    )
+    network_id = Column(
+        Integer, ForeignKey("networks.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    group_id = Column(
+        Integer, ForeignKey("groups.id", ondelete="SET NULL"), nullable=True
+    )
+    canary_percent = Column(Integer, nullable=False, default=100)
+    status = Column(String(16), nullable=False, default="active", index=True)
+    pause_reason = Column(Text, nullable=True)
+    created_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+    paused_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    release = relationship("AgentRelease", foreign_keys=[release_id])
+    previous_release = relationship("AgentRelease", foreign_keys=[previous_release_id])
+    network = relationship("Network")
+    group = relationship("Group")
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    targets = relationship(
+        "AgentRolloutTarget",
+        back_populates="rollout",
+        cascade="all, delete-orphan",
+    )
+
+
+class AgentRolloutTarget(Base):
+    """Peer selected into a rollout, with last reported rollout state."""
+
+    __tablename__ = "agent_rollout_targets"
+    __table_args__ = (
+        UniqueConstraint(
+            "rollout_id", "peer_id", name="uq_agent_rollout_targets_rollout_peer"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    rollout_id = Column(
+        Integer,
+        ForeignKey("agent_rollouts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    peer_id = Column(
+        Integer,
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    state = Column(String(16), nullable=False, default="pending")
+    last_error = Column(Text, nullable=True)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    rollout = relationship("AgentRollout", back_populates="targets")
+    peer = relationship("Node")
+
 class Invitation(Base):
     """One-time account invitation; only the token hash is stored."""
 

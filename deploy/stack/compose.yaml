@@ -28,6 +28,9 @@ services:
       NEBULA_MASTER_KEY: ${NEBULA_MASTER_KEY:?set NEBULA_MASTER_KEY}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       SQL_ECHO: ${SQL_ECHO:-false}
+      NML_RELEASES_DIR: /app/releases
+    volumes:
+      - ${RELEASES_PATH:-/mnt/nvme/appdata/nebula-meshlight/releases}:/app/releases:ro
     ports:
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8300}:8300"
 

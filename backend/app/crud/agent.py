@@ -13,6 +13,7 @@ from app.crud.certs import (
     issue_peer_certificate,
     maybe_renew_peer_certificate,
 )
+from app.crud.rollouts import get_agent_update_info, reconcile_heartbeat
 from app.crud.settings import get_settings
 from app.crud.state import compile_desired_state
 from app.errors import ApiError
@@ -250,6 +251,13 @@ def heartbeat(
         ]
     db.commit()
     db.refresh(peer)
+    reconcile_heartbeat(
+        db,
+        peer,
+        status=payload.status,
+        last_error=payload.last_error,
+        agent_version=payload.agent_version,
+    )
     if drift_started:
         record_event(
             db,
@@ -270,9 +278,13 @@ def heartbeat(
     poll_seconds = settings.agent_poll_interval_seconds
     if poll_seconds < 1 or poll_seconds > 3600:
         poll_seconds = DEFAULT_POLL_SECONDS
+    agent_update = get_agent_update_info(db, peer, only_active=True)
+    if agent_update is not None and agent_update.version == payload.agent_version:
+        agent_update = None
     return schemas.HeartbeatResponse(
         state_version=network.state_version,
         state_hash=state.state_hash,
         has_update=payload.applied_state_hash != state.state_hash,
         next_poll_seconds=poll_seconds,
+        agent_update=agent_update,
     )

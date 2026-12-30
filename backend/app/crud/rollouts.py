@@ -1,0 +1,470 @@
+"""Signed agent releases and staged rollout logic."""
+
+import hashlib
+import math
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app import models, schemas
+from app.crud.audit import record_event
+from app.errors import ApiError
+from app.utils import release_manifest
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def serialize_release(release: models.AgentRelease) -> schemas.AgentReleaseOut:
+    try:
+        manifest = release_manifest.parse_manifest(release.manifest)
+    except release_manifest.ManifestError:
+        manifest = {"published_at": None, "artifacts": []}
+    return schemas.AgentReleaseOut(
+        id=release.id,
+        version=release.version,
+        manifest_sha256=release.manifest_sha256,
+        published_at=manifest.get("published_at"),
+        created_at=release.created_at,
+        created_by=release.created_by.username if release.created_by else None,
+        artifacts=[schemas.ReleaseArtifactOut(**item) for item in manifest["artifacts"]],
+    )
+
+
+def list_releases(db: Session) -> list[models.AgentRelease]:
+    return (
+        db.query(models.AgentRelease)
+        .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
+        .all()
+    )
+
+
+def get_release_or_404(db: Session, release_id: int) -> models.AgentRelease:
+    release = db.get(models.AgentRelease, release_id)
+    if not release:
+        raise ApiError(404, "release_not_found", "Release not found")
+    return release
+
+
+def register_release(
+    db: Session,
+    manifest_raw: str,
+    signature: str,
+    user: models.User,
+) -> tuple[models.AgentRelease, bool]:
+    try:
+        manifest = release_manifest.validate_release(manifest_raw, signature)
+    except release_manifest.ManifestError as exc:
+        raise ApiError(400, "release_invalid", str(exc)) from exc
+    version = manifest["version"]
+    digest = release_manifest.manifest_sha256(manifest_raw)
+    existing = (
+        db.query(models.AgentRelease)
+        .filter(models.AgentRelease.version == version)
+        .first()
+    )
+    if existing:
+        if existing.manifest_sha256 == digest and existing.signature == signature:
+            return existing, False
+        raise ApiError(
+            409,
+            "release_exists",
+            f"Release {version} is already registered with different content",
+        )
+    release = models.AgentRelease(
+        version=version,
+        manifest=manifest_raw,
+        signature=signature,
+        manifest_sha256=digest,
+        created_by_id=user.id,
+    )
+    db.add(release)
+    db.commit()
+    db.refresh(release)
+    return release, True
+
+
+def scan_releases(db: Session, user: models.User) -> tuple[list[models.AgentRelease], list[str]]:
+    entries, errors = release_manifest.scan_release_directory()
+    for raw, signature, _version in entries:
+        try:
+            register_release(db, raw, signature, user)
+        except ApiError as exc:
+            errors.append(f"{_version}: {exc.detail}")
+    return list_releases(db), errors
+
+
+def _resolve_previous_release(
+    db: Session, release: models.AgentRelease
+) -> models.AgentRelease | None:
+    return (
+        db.query(models.AgentRelease)
+        .filter(models.AgentRelease.id != release.id)
+        .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
+        .first()
+    )
+
+
+def _select_targets(
+    db: Session,
+    rollout: models.AgentRollout,
+    manifest: dict,
+    canary_percent: int,
+) -> list[models.AgentRolloutTarget]:
+    query = db.query(models.Node).filter(models.Node.status == "active")
+    if rollout.network_id is not None:
+        query = query.filter(models.Node.network_id == rollout.network_id)
+    if rollout.group_id is not None:
+        query = (
+            query.join(
+                models.NodeGroup,
+                models.NodeGroup.node_id == models.Node.id,
+            )
+            .filter(models.NodeGroup.group_id == rollout.group_id)
+        )
+    peers = query.order_by(models.Node.id).all()
+    eligible = [
+        peer
+        for peer in peers
+        if release_manifest.artifact_for_platform(manifest, peer.os, peer.arch)
+        is not None
+    ]
+    if not eligible:
+        raise ApiError(
+            400,
+            "rollout_no_targets",
+            "No active peers with a supported OS/architecture in rollout scope",
+        )
+    count = max(1, math.ceil(len(eligible) * canary_percent / 100))
+    ordered = sorted(
+        eligible,
+        key=lambda peer: hashlib.sha256(
+            f"{rollout.id}:{peer.id}".encode("utf-8")
+        ).hexdigest(),
+    )
+    selected = ordered[:count]
+    targets: list[models.AgentRolloutTarget] = []
+    for peer in selected:
+        state = "updated" if peer.agent_version == rollout.release.version else "pending"
+        target = models.AgentRolloutTarget(
+            rollout_id=rollout.id,
+            peer_id=peer.id,
+            state=state,
+        )
+        db.add(target)
+        targets.append(target)
+    if all(target.state == "updated" for target in targets):
+        rollout.status = "completed"
+        rollout.completed_at = _now()
+    return targets
+
+
+def _create_rollout(
+    db: Session,
+    *,
+    release: models.AgentRelease,
+    user: models.User,
+    network_id: int | None,
+    group_id: int | None,
+    canary_percent: int,
+    previous_release_id: int | None = None,
+) -> models.AgentRollout:
+    existing = (
+        db.query(models.AgentRollout)
+        .filter(models.AgentRollout.status.in_(("active", "paused")))
+        .first()
+    )
+    if existing:
+        raise ApiError(
+            409,
+            "rollout_in_progress",
+            "Another rollout is active or paused; resume or roll it back first",
+        )
+    if network_id is not None and not db.get(models.Network, network_id):
+        raise ApiError(404, "network_not_found", "Network not found")
+    group = None
+    if group_id is not None:
+        group = db.get(models.Group, group_id)
+        if not group:
+            raise ApiError(404, "group_not_found", "Group not found")
+        if network_id is None:
+            network_id = group.network_id
+        elif group.network_id != network_id:
+            raise ApiError(400, "group_network_mismatch", "Group belongs to another network")
+    if previous_release_id is not None:
+        if previous_release_id == release.id:
+            raise ApiError(400, "invalid_previous_release", "Previous release must differ from target release")
+        previous = get_release_or_404(db, previous_release_id)
+    else:
+        previous = _resolve_previous_release(db, release)
+    manifest = release_manifest.parse_manifest(release.manifest)
+    rollout = models.AgentRollout(
+        release_id=release.id,
+        previous_release_id=previous.id if previous else None,
+        network_id=network_id,
+        group_id=group_id,
+        canary_percent=canary_percent,
+        status="active",
+        created_by_id=user.id,
+    )
+    db.add(rollout)
+    db.flush()
+    rollout.release = release
+    try:
+        _select_targets(db, rollout, manifest, canary_percent)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(rollout)
+    return rollout
+
+
+def create_rollout(
+    db: Session,
+    payload: schemas.RolloutCreate,
+    user: models.User,
+) -> models.AgentRollout:
+    release = get_release_or_404(db, payload.release_id)
+    return _create_rollout(
+        db,
+        release=release,
+        user=user,
+        network_id=payload.network_id,
+        group_id=payload.group_id,
+        canary_percent=payload.canary_percent,
+        previous_release_id=payload.previous_release_id,
+    )
+
+
+def serialize_rollout(rollout: models.AgentRollout) -> schemas.AgentRolloutOut:
+    states = [target.state for target in rollout.targets]
+    progress = schemas.RolloutProgress(
+        total=len(states),
+        pending=states.count("pending"),
+        updated=states.count("updated"),
+        failed=states.count("failed"),
+    )
+    targets = [
+        schemas.RolloutTargetOut(
+            peer_id=target.peer_id,
+            peer_name=target.peer.name if target.peer else None,
+            network_id=target.peer.network_id if target.peer else 0,
+            state=target.state,
+            last_error=target.last_error,
+        )
+        for target in sorted(rollout.targets, key=lambda item: item.peer_id)
+    ]
+    return schemas.AgentRolloutOut(
+        id=rollout.id,
+        status=rollout.status,
+        release_id=rollout.release_id,
+        release_version=rollout.release.version if rollout.release else "",
+        previous_release_id=rollout.previous_release_id,
+        previous_release_version=(
+            rollout.previous_release.version if rollout.previous_release else None
+        ),
+        network_id=rollout.network_id,
+        network_name=rollout.network.name if rollout.network else None,
+        group_id=rollout.group_id,
+        group_name=rollout.group.name if rollout.group else None,
+        canary_percent=rollout.canary_percent,
+        pause_reason=rollout.pause_reason,
+        created_at=rollout.created_at,
+        updated_at=rollout.updated_at,
+        paused_at=rollout.paused_at,
+        completed_at=rollout.completed_at,
+        progress=progress,
+        targets=targets,
+    )
+
+
+def list_rollouts(db: Session, limit: int = 50) -> list[models.AgentRollout]:
+    return (
+        db.query(models.AgentRollout)
+        .order_by(models.AgentRollout.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def get_rollout_or_404(db: Session, rollout_id: int) -> models.AgentRollout:
+    rollout = db.get(models.AgentRollout, rollout_id)
+    if not rollout:
+        raise ApiError(404, "rollout_not_found", "Rollout not found")
+    return rollout
+
+
+def pause_rollout(db: Session, rollout_id: int, reason: str = "manual") -> models.AgentRollout:
+    rollout = get_rollout_or_404(db, rollout_id)
+    if rollout.status != "active":
+        raise ApiError(409, "rollout_not_active", "Only an active rollout can be paused")
+    rollout.status = "paused"
+    rollout.pause_reason = reason
+    rollout.paused_at = _now()
+    db.commit()
+    db.refresh(rollout)
+    return rollout
+
+
+def resume_rollout(db: Session, rollout_id: int) -> models.AgentRollout:
+    rollout = get_rollout_or_404(db, rollout_id)
+    if rollout.status != "paused":
+        raise ApiError(409, "rollout_not_paused", "Only a paused rollout can be resumed")
+    rollout.status = "active"
+    rollout.pause_reason = None
+    rollout.paused_at = None
+    db.commit()
+    db.refresh(rollout)
+    return rollout
+
+
+def rollback_rollout(
+    db: Session, rollout_id: int, user: models.User
+) -> models.AgentRollout:
+    rollout = get_rollout_or_404(db, rollout_id)
+    if rollout.status not in ("active", "paused"):
+        raise ApiError(409, "rollout_not_rollbackable", "Rollout cannot be rolled back")
+    previous = None
+    if rollout.previous_release_id is not None:
+        previous = db.get(models.AgentRelease, rollout.previous_release_id)
+    if previous is None:
+        previous = _resolve_previous_release(db, rollout.release)
+    if previous is None:
+        raise ApiError(409, "no_previous_release", "No previous release is available for rollback")
+    current_release_id = rollout.release_id
+    rollout.status = "rolled_back"
+    rollout.pause_reason = None
+    rollout.updated_at = _now()
+    rollout.completed_at = _now()
+    db.flush()
+    new_rollout = _create_rollout(
+        db,
+        release=previous,
+        user=user,
+        network_id=rollout.network_id,
+        group_id=rollout.group_id,
+        canary_percent=100,
+        previous_release_id=current_release_id,
+    )
+    return new_rollout
+
+
+def get_agent_update_info(
+    db: Session, peer: models.Node, *, only_active: bool = False
+) -> schemas.AgentUpdateInfo | None:
+    target = (
+        db.query(models.AgentRolloutTarget)
+        .join(models.AgentRollout)
+        .filter(
+            models.AgentRollout.status == "active",
+            models.AgentRolloutTarget.peer_id == peer.id,
+        )
+        .first()
+    )
+    release = None
+    if target is not None:
+        release = target.rollout.release
+    elif not only_active:
+        release = (
+            db.query(models.AgentRelease)
+            .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
+            .first()
+        )
+    if release is None:
+        return None
+    try:
+        manifest = release_manifest.parse_manifest(release.manifest)
+    except release_manifest.ManifestError:
+        return None
+    info = release_manifest.build_update_info(
+        release_id=release.id,
+        version=release.version,
+        manifest_raw=release.manifest,
+        signature=release.signature,
+        manifest=manifest,
+        os_name=peer.os,
+        arch=peer.arch,
+    )
+    if info is None:
+        return None
+    return schemas.AgentUpdateInfo(**info)
+
+
+def reconcile_heartbeat(
+    db: Session,
+    peer: models.Node,
+    *,
+    status: str,
+    last_error: str | None,
+    agent_version: str,
+) -> None:
+    target = (
+        db.query(models.AgentRolloutTarget)
+        .join(models.AgentRollout)
+        .filter(
+            models.AgentRollout.status == "active",
+            models.AgentRolloutTarget.peer_id == peer.id,
+        )
+        .first()
+    )
+    if target is None:
+        return
+    rollout = target.rollout
+    release = rollout.release
+    if status in ("error", "degraded"):
+        error_text = (last_error or status)[:1000]
+        target.state = "failed"
+        target.last_error = error_text
+        rollout.status = "paused"
+        rollout.pause_reason = f"auto-pause: peer {peer.name}: {error_text}"[:1000]
+        rollout.paused_at = _now()
+        db.commit()
+        record_event(
+            db,
+            action="agent_rollout.auto_paused",
+            object_type="agent_rollout",
+            object_id=rollout.id,
+            network_id=peer.network_id,
+            username="agent",
+            details={
+                "peer": peer.name,
+                "error": error_text,
+                "release_version": release.version,
+            },
+        )
+        return
+    if status != "ok" or agent_version != release.version:
+        return
+    changed = False
+    if target.state != "updated":
+        target.state = "updated"
+        target.last_error = None
+        changed = True
+    if all(item.state == "updated" for item in rollout.targets):
+        if rollout.status != "completed":
+            rollout.status = "completed"
+            rollout.completed_at = _now()
+            changed = True
+    if not changed:
+        return
+    db.commit()
+    if rollout.status == "completed":
+        record_event(
+            db,
+            action="agent_rollout.completed",
+            object_type="agent_rollout",
+            object_id=rollout.id,
+            network_id=rollout.network_id,
+            username="agent",
+            details={"release_version": release.version},
+        )

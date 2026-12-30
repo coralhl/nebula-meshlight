@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 	"nebula-meshlight/agent/internal/osconfig"
 	"nebula-meshlight/agent/internal/platform"
 	"nebula-meshlight/agent/internal/reachability"
+	"nebula-meshlight/agent/internal/selfupdate"
 	"nebula-meshlight/agent/internal/state"
 )
 
@@ -47,6 +49,12 @@ type Agent struct {
 
 	StatusPath   string
 	statusWarned bool
+
+	// UpdateApplier is injectable for tests; nil uses signed selfupdate.
+	UpdateApplier       func(context.Context, *config.AgentConfig, string, *api.AgentUpdateInfo) error
+	updateError         string
+	updateFailedVersion string
+	updateFailedAt      time.Time
 }
 
 // New builds an agent from persisted configuration.
@@ -253,6 +261,10 @@ func (a *Agent) stopService() {
 func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	status := "ok"
 	lastError := ""
+	if a.updateError != "" {
+		status = "degraded"
+		lastError = a.updateError
+	}
 	defer func() { a.writeStatus(status, lastError) }()
 	driftFiles := a.verifyLocalDrift()
 	forceFetch := false
@@ -410,6 +422,9 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		a.Log.Error("heartbeat failed", "error", hbErr)
 		return 5 * time.Second, hbErr
 	}
+	if a.updateError != "" && lastError == a.updateError {
+		a.updateError = ""
+	}
 
 	poll := 15 * time.Second
 	if hb.NextPollSeconds > 0 {
@@ -424,6 +439,24 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	a.pollSeconds = int(poll / time.Second)
 	if a.pollSeconds <= 0 {
 		a.pollSeconds = 15
+	}
+	if hb.AgentUpdate != nil && hb.AgentUpdate.Version != "" && hb.AgentUpdate.Version != a.Version {
+		if a.updateFailedVersion == hb.AgentUpdate.Version && time.Since(a.updateFailedAt) < 5*time.Minute {
+			return poll, nil
+		}
+		applier := a.UpdateApplier
+		if applier == nil {
+			applier = selfupdate.ApplyForAgent
+		}
+		if err := applier(ctx, a.Cfg, a.Version, hb.AgentUpdate); err != nil {
+			a.updateFailedVersion = hb.AgentUpdate.Version
+			a.updateFailedAt = time.Now()
+			a.updateError = "agent update failed: " + err.Error()
+			if a.Log != nil {
+				a.Log.Error("agent update failed", "version", hb.AgentUpdate.Version, "error", err)
+			}
+			return 0, fmt.Errorf("agent update failed: %w", err)
+		}
 	}
 	return poll, nil
 }

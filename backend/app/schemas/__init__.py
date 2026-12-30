@@ -73,7 +73,17 @@ from .route import RouteCreate, RouteKind, RouteOut, RouteUpdate
 from .settings import SystemSettingsOut, SystemSettingsUpdate
 from .setup import SetupAdminCreate, SetupStatus
 from .setup_key import SetupKeyCreate, SetupKeyOut, SetupKeyPurgeOut, SetupKeySecretOut
-from .updates import AgentUpdateInfo
+from .updates import (
+    AgentReleaseOut,
+    AgentRolloutOut,
+    AgentUpdateInfo,
+    ReleaseArtifactOut,
+    ReleaseCreate,
+    ReleaseScanResult,
+    RolloutCreate,
+    RolloutProgress,
+    RolloutTargetOut,
+)
 
 __all__ = [
     "AgentStateResponse",
@@ -86,7 +96,15 @@ __all__ = [
     "AuditEventOut",
     "AuditEventPage",
     "AgentStatus",
+    "AgentReleaseOut",
+    "AgentRolloutOut",
     "AgentUpdateInfo",
+    "ReleaseArtifactOut",
+    "ReleaseCreate",
+    "ReleaseScanResult",
+    "RolloutCreate",
+    "RolloutProgress",
+    "RolloutTargetOut",
     "CACreate",
     "CAOut",
     "DnsRecordCreate",

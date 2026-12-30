@@ -2,8 +2,13 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
+from sqlalchemy.orm import Session
+
+from app import models
+from app.database import get_db
+from app.utils import release_manifest
 
 router = APIRouter()
 
@@ -181,6 +186,38 @@ def update_agent_script() -> PlainTextResponse:
     return PlainTextResponse(
         UPDATE_AGENT_SCRIPT,
         media_type="text/x-shellscript",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/downloads/releases/{version}/{filename}")
+def download_release_artifact(
+    version: str,
+    filename: str,
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    release = (
+        db.query(models.AgentRelease)
+        .filter(models.AgentRelease.version == version)
+        .first()
+    )
+    if not release:
+        raise HTTPException(status_code=404, detail="Release not found")
+    try:
+        manifest = release_manifest.parse_manifest(release.manifest)
+        if not any(
+            item["filename"] == filename for item in manifest["artifacts"]
+        ):
+            raise HTTPException(status_code=404, detail="Artifact not found")
+        path = release_manifest.artifact_path(version, filename)
+    except release_manifest.ManifestError as exc:
+        raise HTTPException(status_code=404, detail="Artifact not found") from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return FileResponse(
+        path,
+        filename=filename,
+        media_type="application/octet-stream",
         headers={"Cache-Control": "no-store"},
     )
 

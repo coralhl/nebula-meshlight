@@ -45,6 +45,7 @@ COPY deploy/docker-entrypoint.sh /usr/local/bin/nebula-meshlight-entrypoint
 RUN chmod +x /usr/local/bin/nebula-meshlight-entrypoint \
     bin/nebula bin/nebula-cert bin/nebula-agent \
     && useradd --create-home --uid 1000 nebula \
+    && mkdir -p /app/releases \
     && chown -R nebula:nebula /app
 
 USER nebula

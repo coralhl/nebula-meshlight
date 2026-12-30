@@ -58,7 +58,13 @@ def heartbeat(
 
 
 @router.get("/updates", response_model=schemas.AgentUpdateInfo)
-def agent_updates(peer: models.Node = Depends(get_current_agent)):
+def agent_updates(
+    peer: models.Node = Depends(get_current_agent),
+    db: Session = Depends(get_db),
+):
+    release_info = crud.rollouts.get_agent_update_info(db, peer, only_active=False)
+    if release_info is not None:
+        return release_info
     info = crud.updates.get_agent_binary_info()
     if not info.get("installed") or not info.get("sha256"):
         raise ApiError(404, "agent_binary_missing", "Agent binary is not available")

@@ -177,10 +177,26 @@ jobs:
           PY
           unzip -l dist/nebula-meshlight-agent-windows-amd64.zip
 
+      - name: Generate and sign agent release manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "${RELEASE_SIGNING_KEY}" ]; then
+            echo "::error::RELEASE_SIGNING_KEY repository secret is required for signed agent releases"
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            VERSION="0.0.0-${GITHUB_SHA::7}"
+          fi
+          python3 -m pip install --quiet cryptography
+          python3 scripts/sign_agent_release.py --version "$VERSION" --dist dist
+
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum nebula-agent-* nebula-meshlight-agent-windows-amd64.zip > sha256sums.txt
+          sha256sum nebula-agent-* nebula-meshlight-agent-windows-amd64.zip manifest.json manifest.json.signature > sha256sums.txt
           cat sha256sums.txt
 
       - name: Create GitHub Release
@@ -195,5 +211,7 @@ jobs:
             dist/nebula-agent-gui-linux-amd64
             dist/nebula-agent-gui-windows-amd64.exe
             dist/nebula-meshlight-agent-windows-amd64.zip
+            dist/manifest.json
+            dist/manifest.json.signature
             dist/sha256sums.txt
           fail_on_unmatched_files: true

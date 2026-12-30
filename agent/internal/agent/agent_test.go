@@ -344,3 +344,57 @@ func TestStepStopsServiceOnDisabledPeer(t *testing.T) {
 		t.Fatalf("expected service stop, got %v", svc.actions)
 	}
 }
+
+func TestStepAppliesUpdateAndReportsFailure(t *testing.T) {
+	var heartbeats []api.HeartbeatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/state":
+			if r.Header.Get("If-None-Match") != "" {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"`+hashA+`"`)
+			_, _ = w.Write([]byte(stateJSON(hashA)))
+		case "/api/agent/v1/heartbeat":
+			var req api.HeartbeatRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			heartbeats = append(heartbeats, req)
+			if len(heartbeats) == 1 {
+				_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15,` +
+					`"agent_update":{"version":"0.8.0","sha256":"` + strings.Repeat("a", 64) + `","size":1,"download_url":"/downloads/x","manifest":"{}","manifest_signature":"x"}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	a, _, _ := newTestAgent(t, server.URL, false, false)
+	var offered []string
+	a.UpdateApplier = func(ctx context.Context, cfg *config.AgentConfig, current string, info *api.AgentUpdateInfo) error {
+		offered = append(offered, info.Version)
+		return errors.New("signature mismatch")
+	}
+	if _, err := a.Step(context.Background()); err == nil || !strings.Contains(err.Error(), "agent update failed") {
+		t.Fatalf("expected update error, got %v", err)
+	}
+	if len(offered) != 1 || offered[0] != "0.8.0" {
+		t.Fatalf("update applier calls: %v", offered)
+	}
+	if _, err := a.Step(context.Background()); err != nil {
+		t.Fatalf("second step: %v", err)
+	}
+	if len(heartbeats) != 2 {
+		t.Fatalf("expected 2 heartbeats, got %d", len(heartbeats))
+	}
+	second := heartbeats[1]
+	if second.Status != "degraded" || second.LastError == nil || !strings.Contains(*second.LastError, "agent update failed") {
+		t.Fatalf("update failure was not reported: %+v", second)
+	}
+	if len(offered) != 1 {
+		t.Fatalf("update should not be retried after pause response: %v", offered)
+	}
+}

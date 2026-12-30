@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from .updates import AgentUpdateInfo
+
 from .common import (
     SETUP_KEY_PATTERN,
     SHA256_STATE_HASH_PATTERN,
@@ -294,6 +296,7 @@ class HeartbeatResponse(SchemaModel):
     state_hash: str
     has_update: bool
     next_poll_seconds: int = Field(default=15, ge=1, le=3600)
+    agent_update: AgentUpdateInfo | None = None
 
     @field_validator("state_hash")
     @classmethod

@@ -319,6 +319,61 @@ export interface UpdatesInfo {
   github_error: string | null
 }
 
+export interface AgentReleaseArtifact {
+  os: string
+  arch: string
+  filename: string
+  sha256: string
+  size: number
+}
+
+export interface AgentRelease {
+  id: number
+  version: string
+  manifest_sha256: string
+  published_at: string | null
+  created_at: string
+  created_by: string | null
+  artifacts: AgentReleaseArtifact[]
+}
+
+export interface AgentReleaseScanResult {
+  releases: AgentRelease[]
+  errors: string[]
+}
+
+export type AgentRolloutStatus = 'active' | 'paused' | 'completed' | 'rolled_back'
+export type AgentRolloutTargetState = 'pending' | 'updated' | 'failed'
+
+export interface AgentRolloutTarget {
+  peer_id: number
+  peer_name: string | null
+  network_id: number
+  state: AgentRolloutTargetState
+  last_error: string | null
+}
+
+export interface AgentRollout {
+  id: number
+  status: AgentRolloutStatus
+  release_id: number
+  release_version: string
+  previous_release_id: number | null
+  previous_release_version: string | null
+  network_id: number | null
+  network_name: string | null
+  group_id: number | null
+  group_name: string | null
+  canary_percent: number
+  pause_reason: string | null
+  created_at: string
+  updated_at: string
+  paused_at: string | null
+  completed_at: string | null
+  progress: { total: number; pending: number; updated: number; failed: number }
+  targets: AgentRolloutTarget[]
+}
+
 export interface SetupStatus {
   has_admin: boolean
   has_ca: boolean

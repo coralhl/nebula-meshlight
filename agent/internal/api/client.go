@@ -154,18 +154,22 @@ type HeartbeatRequest struct {
 
 // AgentUpdateInfo describes the latest agent binary available on the server.
 type AgentUpdateInfo struct {
-	Version     string `json:"version"`
-	SHA256      string `json:"sha256"`
-	Size        int64  `json:"size"`
-	DownloadURL string `json:"download_url"`
+	Version           string `json:"version"`
+	SHA256            string `json:"sha256"`
+	Size              int64  `json:"size"`
+	DownloadURL       string `json:"download_url"`
+	Manifest          string `json:"manifest,omitempty"`
+	ManifestSignature string `json:"manifest_signature,omitempty"`
+	ReleaseID         int    `json:"release_id,omitempty"`
 }
 
 // HeartbeatResponse is returned after heartbeat.
 type HeartbeatResponse struct {
-	StateVersion    int    `json:"state_version"`
-	StateHash       string `json:"state_hash"`
-	HasUpdate       bool   `json:"has_update"`
-	NextPollSeconds int    `json:"next_poll_seconds"`
+	StateVersion    int              `json:"state_version"`
+	StateHash       string           `json:"state_hash"`
+	HasUpdate       bool             `json:"has_update"`
+	NextPollSeconds int              `json:"next_poll_seconds"`
+	AgentUpdate     *AgentUpdateInfo `json:"agent_update,omitempty"`
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path, token string, body interface{}, headers map[string]string) (*http.Response, []byte, error) {

@@ -32,6 +32,8 @@ func main() {
 		err = runAgent(os.Args[2:])
 	case "update":
 		err = runUpdate(os.Args[2:])
+	case "rollback":
+		err = runRollback(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 		return
@@ -53,7 +55,8 @@ func usage() {
 Commands:
   enroll   Generate key, enroll peer and save agent config
   run      Run agent loop (heartbeat, state fetch, config apply)
-  update   Update nebula-agent binary from the control plane
+  update   Update nebula-agent binary from the control plane (signed)
+  rollback Restore the last-good agent binary and restart the service
   version  Print agent version
 `)
 }
@@ -115,6 +118,23 @@ func runUpdate(args []string) error {
 	)
 	defer stop()
 	return selfupdate.Run(ctx, cfg, version, *force)
+}
+
+func runRollback(args []string) error {
+	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
+	dataDir := fs.String("data-dir", config.DefaultDataDir, "agent state directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*dataDir)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(
+		context.Background(), os.Interrupt, syscall.SIGTERM,
+	)
+	defer stop()
+	return selfupdate.Rollback(ctx, cfg)
 }
 
 func runAgent(args []string) error {

@@ -21,6 +21,7 @@ from . import (
     totp,
     backup,
     api_tokens,
+    rollouts,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "totp",
     "backup",
     "api_tokens",
+    "rollouts",
 ]
