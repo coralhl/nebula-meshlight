@@ -14,6 +14,14 @@ def generate_agent_token() -> str:
     return f"nbat_{secrets.token_urlsafe(32)}"
 
 
+API_TOKEN_PREFIX = "nml_pat_"
+
+
+def generate_api_token() -> str:
+    """Generate a long-lived API token for MCP/automation clients."""
+    return f"{API_TOKEN_PREFIX}{secrets.token_urlsafe(32)}"
+
+
 def generate_invitation_token() -> str:
     """Generate a one-time invitation token."""
     return f"nbinv_{secrets.token_urlsafe(32)}"

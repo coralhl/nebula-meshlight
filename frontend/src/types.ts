@@ -42,6 +42,19 @@ export interface BackupImportResponse {
   message: string
 }
 
+export interface ApiToken {
+  id: number
+  name: string
+  created_at: string
+  expires_at: string
+  revoked_at: string | null
+  last_used_at: string | null
+}
+
+export interface ApiTokenSecret extends ApiToken {
+  token: string
+}
+
 export interface InvitationPublicInfo {
   role: UserRole
   networks: { id: number; name: string }[]

@@ -1,4 +1,6 @@
 import type {
+  ApiToken,
+  ApiTokenSecret,
   AuditEvent,
   BackupImportResponse,
   BackupStatus,
@@ -173,6 +175,16 @@ export const api = {
     request<User>('/setup/admin', { method: 'POST', body: data }),
 
   me: () => request<User>('/v1/auth/me'),
+
+  listApiTokens: () => request<ApiToken[]>('/v1/api-tokens'),
+  createApiToken: (data: { name: string; expires_in_days?: number }, stepUpToken?: string) =>
+    request<ApiTokenSecret>('/v1/api-tokens', {
+      method: 'POST',
+      body: data,
+      stepUpToken,
+    }),
+  revokeApiToken: (id: number, stepUpToken?: string) =>
+    request<void>(`/v1/api-tokens/${id}`, { method: 'DELETE', stepUpToken }),
 
   backupStatus: () => request<BackupStatus>('/v1/backup/status'),
   exportBackup,

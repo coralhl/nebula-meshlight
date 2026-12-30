@@ -39,6 +39,17 @@ const dict: Record<string, string> = {
   'ОС/архитектура': 'OS/architecture',
   'ядро': 'kernel',
   'Безопасность': 'Security',
+  'API-токены': 'API tokens',
+  'Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; plaintext показывается один раз.':
+    'Long-lived tokens for the MCP server and automation. A token inherits your role and accessible networks; plaintext is shown only once.',
+  'Новый API-токен создан. Скопируйте его сейчас:': 'New API token created. Copy it now:',
+  'Название токена': 'Token name',
+  'Создать токен': 'Create token',
+  'Последнее использование': 'Last used',
+  'API-токен {name} отозван': 'API token {name} revoked',
+  'Отозвать API-токен «{name}»?': 'Revoke API token "{name}"?',
+  'Токен скопирован': 'Token copied',
+  'API-токенов пока нет.': 'No API tokens yet.',
   'Удалить навсегда': 'Delete permanently',
   'Удалить отозванного peer {name} навсегда? Сертификат будет навсегда добавлен в blocklist сети.':
     'Permanently delete revoked peer {name}? Its certificate will be permanently added to the network blocklist.',

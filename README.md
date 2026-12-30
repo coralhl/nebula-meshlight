@@ -9,6 +9,7 @@
 - **Доступ**: группы peer'ов, направленные политики (peer-группа / ресурс / группа ресурсов, `tcp`/`udp`/`icmp`/`any` и порты), ресурсы за routing peer'ами и exit nodes.
 - **DNS**: записи и алиасы в домене сети, DNS-сервер на lighthouse, split DNS через systemd-resolved на клиентах.
 - **Go-агент** (`nebula-agent`): enroll, получение desired state, применение конфигурации, reload/restart Nebula, DNS/маршрутизация/NAT, логирование в journald (или файл с ротацией), самообновление. Бинарники публикуются в GitHub Releases.
+- **MCP-сервер**: `coralhl/nebula-meshlight-mcp` с read-only и write-tools (dry-run + confirm), API-токены с RBAC и audit-меткой `source=mcp`; см. [docs/MCP.md](docs/MCP.md).
 - **Обновления**: проверка версий `nebula`/`nebula-cert` по GitHub Releases, версия и SHA-256 пакета `nebula-agent`, статус агентов, скрипт обновления одной командой.
 - **Web UI**: React + TypeScript + Vite, RU/EN локализация, светлая/тёмная тема, интерактивная карта сети, мастер первичной настройки.
 - **Эксплуатация**: журнал операций, просмотр логов peer'ов, системные настройки, Docker Compose и systemd-юнит.
@@ -21,7 +22,8 @@
   - `backend/scripts/` — `create_admin.py` и вспомогательные скрипты;
   - `backend/tests/` — pytest и e2e.
 - `frontend/` — React + TypeScript + Vite; собирается в `frontend/dist` и раздаётся FastAPI.
-- `agent/` — Go-агент `nebula-agent` для Linux.
+- `agent/` — Go-агент `nebula-agent` для Linux/Windows и GUI-компаньон на Fyne.
+- `mcp-server/` — MCP-сервер для управления NML через AI-клиенты.
 - `deploy/` — Docker entrypoint, systemd-юнит и пример стека `deploy/stack/compose.yaml`.
 - `docs/` — [развёртывание](docs/DEPLOYMENT.md) и [руководство пользователя](docs/USER_GUIDE.md).
 - `bin/` — локальные бинарники `nebula`, `nebula-cert`, `nebula-agent` (не хранятся в git; нужны для локальных тестов, установки peer'ов и systemd-развёртывания).

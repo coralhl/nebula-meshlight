@@ -28,6 +28,7 @@ from .auth import (
     UserOut,
     UserRole,
 )
+from .api_token import ApiTokenCreate, ApiTokenOut, ApiTokenSecretOut
 from .audit import AuditEventOut, AuditEventPage
 from .backup import BackupImportResponse, BackupPassphrase, BackupStatus
 from .ca import CACreate, CAOut
@@ -76,6 +77,9 @@ from .updates import AgentUpdateInfo
 
 __all__ = [
     "AgentStateResponse",
+    "ApiTokenSecretOut",
+    "ApiTokenOut",
+    "ApiTokenCreate",
     "BackupStatus",
     "BackupPassphrase",
     "BackupImportResponse",

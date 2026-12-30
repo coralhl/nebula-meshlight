@@ -1,0 +1,17 @@
+FROM python:3.14-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    NML_MCP_TRANSPORT=streamable-http \
+    NML_MCP_HOST=0.0.0.0 \
+    NML_MCP_PORT=8765
+
+WORKDIR /app
+COPY mcp-server/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY mcp-server/nebula_meshlight_mcp ./nebula_meshlight_mcp
+RUN useradd --create-home --uid 1000 nebula
+USER nebula
+EXPOSE 8765
+ENTRYPOINT ["python", "-m", "nebula_meshlight_mcp"]

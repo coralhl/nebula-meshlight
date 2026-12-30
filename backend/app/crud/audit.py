@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app import models
+from app.utils.request_context import get_request_source
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,10 @@ def record_event(
     username: str | None = None,
 ) -> None:
     """Persist an audit event; failures must not break the main operation."""
+    source = get_request_source()
+    if source:
+        details = dict(details or {})
+        details.setdefault("source", source)
     event = models.AuditEvent(
         user_id=user.id if user else None,
         username=username or (user.username if user else None),

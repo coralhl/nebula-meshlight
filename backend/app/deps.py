@@ -17,7 +17,7 @@ from .crud.settings import (
 from .database import get_db
 from .errors import ApiError
 from .utils.security import ALGORITHM
-from .utils.tokens import hash_token
+from .utils.tokens import API_TOKEN_PREFIX, hash_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 agent_bearer = HTTPBearer(auto_error=False)
@@ -26,7 +26,43 @@ agent_bearer = HTTPBearer(auto_error=False)
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> models.User:
-    """Validate JWT access token and return the current user."""
+    """Validate a JWT access token or API token and return the current user."""
+    if token.startswith(API_TOKEN_PREFIX):
+        from datetime import datetime, timezone
+
+        api_token = (
+            db.query(models.ApiToken)
+            .filter(models.ApiToken.token_hash == hash_token(token))
+            .first()
+        )
+        if (
+            not api_token
+            or api_token.revoked_at is not None
+            or (
+                api_token.expires_at.replace(tzinfo=timezone.utc)
+                if api_token.expires_at.tzinfo is None
+                else api_token.expires_at.astimezone(timezone.utc)
+            )
+            <= datetime.now(timezone.utc)
+        ):
+            raise ApiError(
+                401,
+                "unauthorized",
+                "Invalid API token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        user = db.get(models.User, api_token.user_id)
+        if not user:
+            raise ApiError(
+                401,
+                "unauthorized",
+                "User not found",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        api_token.last_used_at = datetime.now(timezone.utc)
+        db.commit()
+        return user
+
     try:
         payload = jwt.decode(
             token, get_jwt_secret(db), algorithms=[ALGORITHM]

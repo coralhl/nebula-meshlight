@@ -48,11 +48,12 @@ DATASETS = [
     ("user_recovery_codes", models.UserRecoveryCode),
     ("user_network_permissions", models.UserNetworkPermission),
     ("invitations", models.Invitation),
+    ("api_tokens", models.ApiToken),
 ]
 DATASET_MAP = dict(DATASETS)
 DATASET_PATHS = {name: f"data/{name}.json" for name, _ in DATASETS}
 # New optional datasets may be absent from archives created by older releases.
-OPTIONAL_DATASETS = {"peer_cert_blocklist"}
+OPTIONAL_DATASETS = {"peer_cert_blocklist", "api_tokens"}
 
 BUSINESS_MODELS = [
     models.CA,
@@ -101,6 +102,7 @@ SERIAL_TABLES = [
     "user_recovery_codes",
     "user_network_permissions",
     "invitations",
+    "api_tokens",
 ]
 
 
@@ -457,6 +459,7 @@ def _prepare_datasets(parsed: dict) -> dict[str, list[dict]]:
 
 def _clear_instance(db: Session) -> None:
     db.execute(update(models.AuditEvent).values(user_id=None))
+    db.execute(delete(models.ApiToken))
     db.execute(delete(models.Invitation))
     db.execute(delete(models.UserRecoveryCode))
     db.execute(delete(models.UserTotp))

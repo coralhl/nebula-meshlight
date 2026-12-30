@@ -34,6 +34,7 @@ def test_metadata_contains_v1_tables():
         "user_totp",
         "user_recovery_codes",
         "peer_cert_blocklist",
+        "api_tokens",
     }
     assert expected <= set(Base.metadata.tables)
     assert "node_metrics" not in Base.metadata.tables
@@ -153,4 +154,4 @@ def test_metadata_creates_on_sqlite_and_relationships_work():
 def test_migration_chain_head():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0008_agent_os"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0009_api_tokens"]

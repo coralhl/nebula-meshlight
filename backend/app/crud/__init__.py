@@ -20,6 +20,7 @@ from . import (
     invitations,
     totp,
     backup,
+    api_tokens,
 )
 
 __all__ = [
@@ -42,4 +43,5 @@ __all__ = [
     "invitations",
     "totp",
     "backup",
+    "api_tokens",
 ]

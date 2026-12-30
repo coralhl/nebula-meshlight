@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
+import type { ApiTokenSecret } from '../types'
 import { useAuth } from '../auth'
 import { StepUpCancelled, useStepUp } from '../stepup'
-import { ErrorBox, Loading, useAsync } from '../components/ui'
+import { ErrorBox, Loading, formatDate, useAsync } from '../components/ui'
 import { useI18n } from '../i18n'
 
 export default function SecurityPage() {
@@ -10,12 +11,21 @@ export default function SecurityPage() {
   const { refreshUser } = useAuth()
   const { requestStepUp } = useStepUp()
   const { data, error, loading, reload } = useAsync(() => api.twoFactorStatus(), [])
+  const {
+    data: tokens,
+    error: tokensError,
+    reload: reloadTokens,
+  } = useAsync(() => api.listApiTokens(), [])
   const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null)
   const [code, setCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [tokenName, setTokenName] = useState('')
+  const [tokenDays, setTokenDays] = useState('90')
+  const [createdToken, setCreatedToken] = useState<ApiTokenSecret | null>(null)
+  const [tokenStatus, setTokenStatus] = useState<string | null>(null)
 
   async function startSetup() {
     setActionError(null)
@@ -73,6 +83,56 @@ export default function SecurityPage() {
     }
   }
 
+  async function onCreateToken(e: FormEvent) {
+    e.preventDefault()
+    setActionError(null)
+    setNotice(null)
+    setTokenStatus(null)
+    setBusy(true)
+    try {
+      const stepUpToken = await requestStepUp()
+      const result = await api.createApiToken(
+        { name: tokenName, expires_in_days: Number(tokenDays) },
+        stepUpToken,
+      )
+      setCreatedToken(result)
+      setTokenName('')
+      await reloadTokens()
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onRevokeToken(id: number, name: string) {
+    if (!window.confirm(t('Отозвать API-токен «{name}»?', { name }))) return
+    setActionError(null)
+    setNotice(null)
+    setTokenStatus(null)
+    setBusy(true)
+    try {
+      const stepUpToken = await requestStepUp()
+      await api.revokeApiToken(id, stepUpToken)
+      setTokenStatus(t('API-токен {name} отозван', { name }))
+      await reloadTokens()
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyToken() {
+    if (!createdToken) return
+    try {
+      await navigator.clipboard.writeText(createdToken.token)
+      setTokenStatus(t('Токен скопирован'))
+    } catch {
+      setTokenStatus(createdToken.token)
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-head">
@@ -81,7 +141,7 @@ export default function SecurityPage() {
           <p className="muted">{t('Двухфакторная аутентификация и коды восстановления')}</p>
         </div>
       </div>
-      <ErrorBox error={actionError || error} />
+      <ErrorBox error={actionError || error || tokensError} />
       {notice ? <div className="notice-box">{notice}</div> : null}
 
       <div className="card">
@@ -181,6 +241,98 @@ export default function SecurityPage() {
             </div>
           </div>
         ) : null}
+      </div>
+
+      <div className="card" style={{ marginTop: 18 }}>
+        <h2>{t('API-токены')}</h2>
+        <p className="muted small">
+          {t('Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; plaintext показывается один раз.')}
+        </p>
+        {tokenStatus ? <div className="notice-box">{tokenStatus}</div> : null}
+        {createdToken ? (
+          <div className="warn-box">
+            <strong>{t('Новый API-токен создан. Скопируйте его сейчас:')}</strong>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <input readOnly className="mono" style={{ flex: 1 }} value={createdToken.token} />
+              <button className="btn" type="button" onClick={() => void copyToken()}>
+                {t('Скопировать')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <form className="form-grid" onSubmit={onCreateToken} style={{ marginTop: 12 }}>
+          <label>
+            {t('Название токена')}
+            <input
+              value={tokenName}
+              onChange={(e) => setTokenName(e.target.value)}
+              placeholder="mcp-laptop"
+              maxLength={64}
+              required
+            />
+          </label>
+          <label>
+            {t('Срок действия, дней')}
+            <input
+              type="number"
+              min={1}
+              max={3650}
+              value={tokenDays}
+              onChange={(e) => setTokenDays(e.target.value)}
+              required
+            />
+          </label>
+          <div className="form-actions">
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              {t('Создать токен')}
+            </button>
+          </div>
+        </form>
+        {tokens && tokens.length > 0 ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('Название')}</th>
+                  <th>{t('Создан')}</th>
+                  <th>{t('Действует до')}</th>
+                  <th>{t('Последнее использование')}</th>
+                  <th>{t('Статус')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {tokens.map((token) => (
+                  <tr key={token.id}>
+                    <td>{token.name}</td>
+                    <td className="small">{formatDate(token.created_at)}</td>
+                    <td className="small">{formatDate(token.expires_at)}</td>
+                    <td className="small">{token.last_used_at ? formatDate(token.last_used_at) : '—'}</td>
+                    <td>
+                      <span className={`badge ${token.revoked_at ? 'badge-off' : 'badge-ok'}`}>
+                        {token.revoked_at ? t('Отозван') : t('Активен')}
+                      </span>
+                    </td>
+                    <td className="actions">
+                      {!token.revoked_at ? (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          type="button"
+                          onClick={() => void onRevokeToken(token.id, token.name)}
+                          disabled={busy}
+                        >
+                          {t('Отозвать')}
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">{t('API-токенов пока нет.')}</p>
+        )}
       </div>
     </div>
   )

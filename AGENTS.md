@@ -8,11 +8,12 @@ Components:
 
 - `backend/app/` — FastAPI control plane, SQLAlchemy models, Alembic migrations, desired-state compiler, admin API `/api/v1`, agent API `/api/agent/v1`, setup wizard API.
 - `frontend/` — React + TypeScript + Vite web UI. Built into `frontend/dist` and served by FastAPI.
+- `mcp-server/` — Python MCP server (`nebula-meshlight-mcp`) using NML API tokens.
 - `agent/` — Go peer agent (`nebula-agent`): enroll, state polling, config apply/reload, DNS server on lighthouse, systemd-resolved / gateway / exit routing, self-update.
 - `bin/` — local Linux amd64 binaries `nebula`, `nebula-cert`, `nebula-agent` (ignored by git; needed by tests, install routes and Docker build).
-- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema`; current head is `0008_agent_os`.
+- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema`; current head is `0009_api_tokens`.
 - `deploy/` — `nebula-meshlight.service` (user systemd unit), Docker entrypoint и пример стека `deploy/stack/compose.yaml`.
-- `docs/` — deployment and user guides.
+- `docs/` — deployment, user guides and `docs/MCP.md`.
 - `backend/tests/` — pytest API/model/security tests and `backend/tests/e2e/agent_e2e.py` (requires root and `/dev/net/tun`).
 
 ## Environment Setup

@@ -668,6 +668,33 @@ class UserNetworkPermission(Base):
     network = relationship("Network")
 
 
+class ApiToken(Base):
+    """Long-lived API token for MCP/automation, stored as a hash."""
+
+    __tablename__ = "api_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_api_tokens_token_hash"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(String(64), nullable=False)
+    token_hash = Column(String, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
 class Invitation(Base):
     """One-time account invitation; only the token hash is stored."""
 

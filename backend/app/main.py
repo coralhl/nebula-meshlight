@@ -12,14 +12,16 @@ Routes:
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .errors import install_error_handlers
+from .utils.request_context import reset_request_source, set_request_source
 from .routers import agent, auth, install, invitations, setup
 from .routers.v1 import auth as auth_v1
 from .routers.v1 import (
+    api_tokens,
     audit,
     backup,
     cas,
@@ -40,6 +42,17 @@ from .routers.v1 import (
 app = FastAPI(title="Nebula Meshlight API")
 install_error_handlers(app)
 
+
+@app.middleware("http")
+async def request_source_middleware(request: Request, call_next):
+    raw_source = request.headers.get("X-NML-Source", "").strip().lower()
+    source = raw_source[:32] if raw_source in {"mcp"} else None
+    token = set_request_source(source)
+    try:
+        return await call_next(request)
+    finally:
+        reset_request_source(token)
+
 # Роутеры
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(setup.router, prefix="/api/setup", tags=["setup"])
@@ -50,6 +63,9 @@ app.include_router(
 app.include_router(auth_v1.router, prefix="/api/v1/auth", tags=["v1-auth"])
 app.include_router(cas.router, prefix="/api/v1/cas", tags=["v1-cas"])
 app.include_router(backup.router, prefix="/api/v1/backup", tags=["v1-backup"])
+app.include_router(
+    api_tokens.router, prefix="/api/v1/api-tokens", tags=["v1-api-tokens"]
+)
 app.include_router(users.router, prefix="/api/v1/users", tags=["v1-users"])
 app.include_router(
     invitations_v1.router,
