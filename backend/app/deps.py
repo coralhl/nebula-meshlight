@@ -51,10 +51,85 @@ def get_current_user(
     return user
 
 
+ROLE_SYSTEM_ADMIN = "system_admin"
+ROLE_NETWORK_ADMIN = "network_admin"
+ROLE_VIEWER = "viewer"
+USER_ROLES = frozenset(
+    {ROLE_SYSTEM_ADMIN, ROLE_NETWORK_ADMIN, ROLE_VIEWER}
+)
+
+
+def effective_role(user: models.User) -> str:
+    """Resolve the role, keeping legacy is_admin users as system admins."""
+    if user.is_admin or user.role == ROLE_SYSTEM_ADMIN:
+        return ROLE_SYSTEM_ADMIN
+    if user.role in USER_ROLES:
+        return user.role
+    return ROLE_VIEWER
+
+
+def is_system_admin(user: models.User) -> bool:
+    return effective_role(user) == ROLE_SYSTEM_ADMIN
+
+
 def get_current_admin(user: models.User = Depends(get_current_user)) -> models.User:
-    """Require an authenticated user with administrator privileges."""
-    if not user.is_admin:
+    """Require an authenticated system administrator."""
+    if not is_system_admin(user):
         raise ApiError(403, "forbidden", "Admin access required")
+    return user
+
+
+def accessible_network_ids(db: Session, user: models.User) -> set[int]:
+    if is_system_admin(user):
+        return {
+            row[0]
+            for row in db.query(models.Network.id).all()
+        }
+    return {
+        permission.network_id for permission in user.permissions
+    }
+
+
+def has_network_access(
+    db: Session,
+    user: models.User,
+    network_id: int,
+    *,
+    write: bool = False,
+) -> bool:
+    role = effective_role(user)
+    if role == ROLE_SYSTEM_ADMIN:
+        return True
+    if role == ROLE_VIEWER and write:
+        return False
+    return (
+        db.query(models.UserNetworkPermission.id)
+        .filter(
+            models.UserNetworkPermission.user_id == user.id,
+            models.UserNetworkPermission.network_id == network_id,
+        )
+        .first()
+        is not None
+    )
+
+
+def require_network_read(
+    network_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> models.User:
+    if not has_network_access(db, user, network_id, write=False):
+        raise ApiError(403, "forbidden", "Network access required")
+    return user
+
+
+def require_network_write(
+    network_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> models.User:
+    if not has_network_access(db, user, network_id, write=True):
+        raise ApiError(403, "forbidden", "Network write access required")
     return user
 
 

@@ -122,6 +122,19 @@ export function presenceLabel(presence: string | null | undefined, t: (key: stri
   }
 }
 
+export function roleLabel(role: string | null | undefined, t: (key: string) => string): string {
+  switch (role) {
+    case 'system_admin':
+      return t('Системный администратор')
+    case 'network_admin':
+      return t('Администратор сети')
+    case 'viewer':
+      return t('Наблюдатель')
+    default:
+      return role || '—'
+  }
+}
+
 export function presenceBadgeClass(presence: string | null | undefined): string {
   if (presence === 'active') return 'badge-ok'
   if (presence === 'idle') return 'badge-warn'

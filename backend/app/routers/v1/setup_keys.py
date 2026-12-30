@@ -1,3 +1,4 @@
+
 """Setup key endpoints for the v1 API."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def list_setup_keys(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.setup_keys.list_setup_keys(
         db, network_id, limit=limit, offset=offset
@@ -35,7 +36,7 @@ def create_setup_key(
     network_id: int,
     payload: schemas.SetupKeyCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     setup_key, raw_key = crud.setup_keys.create_setup_key(
         db, network_id, payload, admin.id
@@ -65,7 +66,7 @@ def create_setup_key(
 def purge_revoked_setup_keys(
     network_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     deleted = crud.setup_keys.purge_revoked_setup_keys(db, network_id)
     crud.audit.record_event(
@@ -85,7 +86,7 @@ def revoke_setup_key(
     setup_key_id: int,
     permanent: bool = Query(default=False),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     if permanent:
         crud.setup_keys.purge_setup_key(db, network_id, setup_key_id)

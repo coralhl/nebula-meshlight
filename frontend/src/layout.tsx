@@ -189,7 +189,7 @@ interface NavItem {
   end?: boolean
 }
 
-const navGroups: { title: string; items: NavItem[] }[] = [
+const navGroups: { title: string; adminOnly?: boolean; items: NavItem[] }[] = [
   {
     title: 'Обзор',
     items: [
@@ -213,6 +213,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
   },
   {
     title: 'Инфраструктура',
+    adminOnly: true,
     items: [
       { to: '/networks', label: 'Сети', icon: 'networks' },
       { to: '/cas', label: 'CA', icon: 'ca' },
@@ -220,6 +221,14 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { to: '/settings', label: 'Настройки', icon: 'settings' },
       { to: '/audit', label: 'Журнал', icon: 'audit' },
       { to: '/setup', label: 'Мастер настройки', icon: 'wizard' },
+    ],
+  },
+  {
+    title: 'Администрирование',
+    adminOnly: true,
+    items: [
+      { to: '/users', label: 'Пользователи', icon: 'groups' },
+      { to: '/invitations', label: 'Приглашения', icon: 'keys' },
     ],
   },
 ]
@@ -247,6 +256,7 @@ function readCollapsed(): Record<string, boolean> {
 export default function Layout() {
   const { user, logout } = useAuth()
   const { t } = useI18n()
+  const isSystemAdmin = Boolean(user?.is_admin || user?.role === 'system_admin')
   const [networks, setNetworks] = useState<Network[]>([])
   const [networkId, setNetworkId] = useState<number | null>(() => {
     const saved = localStorage.getItem('nebula_network')
@@ -321,7 +331,9 @@ export default function Layout() {
         </label>
 
         <nav className="nav">
-          {navGroups.map((group) => {
+          {navGroups
+            .filter((group) => !group.adminOnly || isSystemAdmin)
+            .map((group) => {
             const isCollapsed = Boolean(collapsed[group.title])
             return (
               <div className={isCollapsed ? 'nav-group collapsed' : 'nav-group'} key={group.title}>

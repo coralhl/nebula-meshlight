@@ -14,6 +14,11 @@ def generate_agent_token() -> str:
     return f"nbat_{secrets.token_urlsafe(32)}"
 
 
+def generate_invitation_token() -> str:
+    """Generate a one-time invitation token."""
+    return f"nbinv_{secrets.token_urlsafe(32)}"
+
+
 def hash_token(token: str) -> str:
     """Return the SHA-256 hex digest used to store tokens."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()

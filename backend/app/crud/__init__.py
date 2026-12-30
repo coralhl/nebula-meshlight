@@ -16,6 +16,8 @@ from . import (
     setup_keys,
     state,
     updates,
+    users,
+    invitations,
 )
 
 __all__ = [
@@ -34,4 +36,6 @@ __all__ = [
     "setup_keys",
     "state",
     "updates",
+    "users",
+    "invitations",
 ]

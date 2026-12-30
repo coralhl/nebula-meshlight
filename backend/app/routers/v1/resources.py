@@ -1,3 +1,4 @@
+
 """Resource and resource-group endpoints for the v1 API."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 groups_router = APIRouter()
@@ -17,7 +18,7 @@ def list_resources(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.resources.list_resources(
         db, network_id, limit=limit, offset=offset
@@ -36,7 +37,7 @@ def create_resource(
     network_id: int,
     payload: schemas.ResourceCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     resource = crud.resources.create_resource(db, network_id, payload)
     crud.audit.record_event(
@@ -53,7 +54,7 @@ def update_resource(
     resource_id: int,
     payload: schemas.ResourceUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     resource = crud.resources.update_resource(
         db, network_id, resource_id, payload
@@ -71,7 +72,7 @@ def delete_resource(
     network_id: int,
     resource_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     crud.resources.delete_resource(db, network_id, resource_id)
     crud.audit.record_event(
@@ -87,7 +88,7 @@ def list_resource_groups(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.resources.list_resource_groups(
         db, network_id, limit=limit, offset=offset
@@ -106,7 +107,7 @@ def create_resource_group(
     network_id: int,
     payload: schemas.ResourceGroupCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     group = crud.resources.create_resource_group(db, network_id, payload)
     crud.audit.record_event(
@@ -124,7 +125,7 @@ def update_resource_group(
     group_id: int,
     payload: schemas.ResourceGroupUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     group = crud.resources.update_resource_group(
         db, network_id, group_id, payload
@@ -142,7 +143,7 @@ def delete_resource_group(
     network_id: int,
     group_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     crud.resources.delete_resource_group(db, network_id, group_id)
     crud.audit.record_event(

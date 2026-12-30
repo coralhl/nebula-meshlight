@@ -37,9 +37,15 @@ def get_network_or_404(db: Session, network_id: int) -> models.Network:
 
 
 def list_networks(
-    db: Session, *, limit: int, offset: int
+    db: Session,
+    *,
+    limit: int,
+    offset: int,
+    network_ids: set[int] | None = None,
 ) -> tuple[list[models.Network], int]:
     query = db.query(models.Network)
+    if network_ids is not None:
+        query = query.filter(models.Network.id.in_(network_ids))
     total = query.count()
     items = query.order_by(models.Network.id).offset(offset).limit(limit).all()
     return items, total

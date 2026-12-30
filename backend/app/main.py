@@ -17,13 +17,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .errors import install_error_handlers
-from .routers import agent, auth, install, setup
+from .routers import agent, auth, install, invitations, setup
 from .routers.v1 import auth as auth_v1
 from .routers.v1 import (
     audit,
     cas,
     dns_records,
     groups,
+    invitations as invitations_v1,
     networks,
     peers,
     policies,
@@ -32,6 +33,7 @@ from .routers.v1 import (
     settings,
     setup_keys,
     updates,
+    users,
 )
 
 app = FastAPI(title="Nebula Meshlight API")
@@ -41,8 +43,17 @@ install_error_handlers(app)
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(setup.router, prefix="/api/setup", tags=["setup"])
 app.include_router(install.router, tags=["install"])
+app.include_router(
+    invitations.router, prefix="/api/invitations", tags=["invitations"]
+)
 app.include_router(auth_v1.router, prefix="/api/v1/auth", tags=["v1-auth"])
 app.include_router(cas.router, prefix="/api/v1/cas", tags=["v1-cas"])
+app.include_router(users.router, prefix="/api/v1/users", tags=["v1-users"])
+app.include_router(
+    invitations_v1.router,
+    prefix="/api/v1/invitations",
+    tags=["v1-invitations"],
+)
 app.include_router(networks.router, prefix="/api/v1/networks", tags=["v1-networks"])
 app.include_router(
     groups.router,

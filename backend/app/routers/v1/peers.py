@@ -1,3 +1,4 @@
+
 """Peer administration endpoints for the v1 API."""
 
 from typing import Literal
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.crud.common import get_network_or_404
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 
@@ -24,7 +25,7 @@ def list_peers(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.peers.list_peers(
         db,
@@ -47,7 +48,7 @@ def get_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     return crud.peers.get_peer(db, network_id, peer_id)
 
@@ -57,7 +58,7 @@ def get_peer_config(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     peer = crud.peers.get_peer(db, network_id, peer_id)
     network = get_network_or_404(db, network_id)
@@ -69,7 +70,7 @@ def get_peer_logs(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     peer = crud.peers.get_peer(db, network_id, peer_id)
     lines = [str(line) for line in (peer.agent_logs or [])]
@@ -82,7 +83,7 @@ def update_peer(
     peer_id: int,
     payload: schemas.PeerUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     peer = crud.peers.update_peer(db, network_id, peer_id, payload)
     crud.audit.record_event(
@@ -102,7 +103,7 @@ def disable_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     peer = crud.peers.disable_peer(db, network_id, peer_id)
     crud.audit.record_event(
@@ -117,7 +118,7 @@ def enable_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     peer = crud.peers.enable_peer(db, network_id, peer_id)
     crud.audit.record_event(
@@ -132,7 +133,7 @@ def rotate_peer_token(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     token = crud.peers.rotate_peer_token(db, network_id, peer_id)
     crud.audit.record_event(
@@ -151,7 +152,7 @@ def reissue_peer_certificate(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     peer = crud.peers.reissue_peer_certificate(db, network_id, peer_id)
     crud.audit.record_event(
@@ -166,7 +167,7 @@ def revoke_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     peer = crud.peers.get_peer(db, network_id, peer_id)
     name = peer.name

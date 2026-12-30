@@ -15,7 +15,7 @@ from .agent import (
     ProbeTargetState,
     ResolverState,
 )
-from .auth import LoginResponse, UserOut
+from .auth import LoginResponse, UserOut, UserRole
 from .audit import AuditEventOut, AuditEventPage
 from .ca import CACreate, CAOut
 from .common import Page, PatchModel, ORMModel, SchemaModel
@@ -37,6 +37,15 @@ from .peer import (
     RelayStatus,
 )
 from .policy import PolicyCreate, PolicyOut, PolicyProto, PolicyUpdate, normalize_ports
+from .rbac import (
+    InvitationAccept,
+    InvitationCreate,
+    InvitationOut,
+    InvitationPublicInfo,
+    InvitationSecretOut,
+    NetworkBrief,
+    UserUpdate,
+)
 from .resource import (
     ResourceCreate,
     ResourceGroupCreate,
@@ -75,6 +84,12 @@ __all__ = [
     "GroupUpdate",
     "HeartbeatRequest",
     "HeartbeatResponse",
+    "NetworkBrief",
+    "InvitationSecretOut",
+    "InvitationPublicInfo",
+    "InvitationOut",
+    "InvitationCreate",
+    "InvitationAccept",
     "LighthouseStatus",
     "LoginResponse",
     "NetworkCreate",
@@ -120,6 +135,8 @@ __all__ = [
     "SetupStatus",
     "SystemSettingsOut",
     "SystemSettingsUpdate",
+    "UserUpdate",
+    "UserRole",
     "UserOut",
     "normalize_ports",
 ]

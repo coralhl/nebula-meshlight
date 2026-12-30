@@ -1,3 +1,4 @@
+
 """Route endpoints for the v1 API."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def list_routes(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.routes.list_routes(
         db, network_id, limit=limit, offset=offset
@@ -33,7 +34,7 @@ def create_route(
     network_id: int,
     payload: schemas.RouteCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     route = crud.routes.create_route(db, network_id, payload)
     crud.audit.record_event(
@@ -50,7 +51,7 @@ def update_route(
     route_id: int,
     payload: schemas.RouteUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     route = crud.routes.update_route(db, network_id, route_id, payload)
     crud.audit.record_event(
@@ -66,7 +67,7 @@ def delete_route(
     network_id: int,
     route_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     crud.routes.delete_route(db, network_id, route_id)
     crud.audit.record_event(

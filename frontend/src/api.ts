@@ -3,6 +3,9 @@ import type {
   CA,
   DnsRecord,
   Group,
+  Invitation,
+  InvitationPublicInfo,
+  InvitationSecret,
   Network,
   NetworkStatus,
   Page,
@@ -19,6 +22,7 @@ import type {
   SystemSettings,
   UpdatesInfo,
   User,
+  UserRole,
 } from './types'
 
 const TOKEN_KEY = 'nebula_meshlight_token'
@@ -368,6 +372,27 @@ export const api = {
     const query = networkId ? `?network_id=${networkId}` : ''
     return request<UpdatesInfo>(`/v1/updates${query}`)
   },
+  listUsers: () => request<User[]>('/v1/users'),
+  updateUser: (id: number, data: { role?: UserRole; network_ids?: number[] }) =>
+    request<User>(`/v1/users/${id}`, { method: 'PATCH', body: data }),
+  deleteUser: (id: number) => request<void>(`/v1/users/${id}`, { method: 'DELETE' }),
+
+  listInvitations: () => request<Invitation[]>('/v1/invitations'),
+  createInvitation: (data: {
+    role: UserRole
+    network_ids: number[]
+    expires_in_hours?: number
+  }) => request<InvitationSecret>('/v1/invitations', { method: 'POST', body: data }),
+  revokeInvitation: (id: number) =>
+    request<void>(`/v1/invitations/${id}`, { method: 'DELETE' }),
+  invitationInfo: (token: string) =>
+    request<InvitationPublicInfo>(`/invitations/${encodeURIComponent(token)}`),
+  acceptInvitation: (token: string, data: { username: string; password: string }) =>
+    request<User>(`/invitations/${encodeURIComponent(token)}/accept`, {
+      method: 'POST',
+      body: data,
+    }),
+
   updateSettings: (
     data: Partial<{
       external_url: string | null

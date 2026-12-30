@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import (
+    accessible_network_ids,
+    get_current_admin,
+    get_current_user,
+    is_system_admin,
+    require_network_read,
+    require_network_write,
+)
 
 router = APIRouter()
 
@@ -15,9 +22,16 @@ def list_networks(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    user: models.User = Depends(get_current_user),
 ):
-    items, total = crud.networks.list_networks(db, limit=limit, offset=offset)
+    network_ids = (
+        None
+        if is_system_admin(user)
+        else accessible_network_ids(db, user)
+    )
+    items, total = crud.networks.list_networks(
+        db, limit=limit, offset=offset, network_ids=network_ids
+    )
     return schemas.Page[schemas.NetworkOut](
         items=items, total=total, limit=limit, offset=offset
     )
@@ -52,7 +66,7 @@ def create_network(
 def get_network(
     network_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     return crud.networks.get_network_or_404(db, network_id)
 
@@ -62,7 +76,7 @@ def update_network(
     network_id: int,
     payload: schemas.NetworkUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     network = crud.networks.update_network(db, network_id, payload)
     crud.audit.record_event(
@@ -102,6 +116,6 @@ def delete_network(
 def get_network_status(
     network_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     return crud.networks.network_status(db, network_id)

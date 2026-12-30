@@ -37,7 +37,7 @@
 
 ## 3.4. RBAC, приглашения, 2FA
 
-### 3.4a Роли и приглашения
+### 3.4a Роли и приглашения (реализовано, выкатывается)
 - Миграция `0005_rbac`: роли `system_admin/network_admin/viewer`, `user_network_permissions`, `invitations`.
 - Зависимости FastAPI для ролей и сетей; приглашения с одноразовым токеном (хранится хешем), accept-страница, UI Users/Invitations.
 

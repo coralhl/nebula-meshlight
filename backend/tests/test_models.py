@@ -29,6 +29,8 @@ def test_metadata_contains_v1_tables():
         "system_settings",
         "audit_events",
         "users",
+        "user_network_permissions",
+        "invitations",
     }
     assert expected <= set(Base.metadata.tables)
     assert "node_metrics" not in Base.metadata.tables
@@ -144,4 +146,4 @@ def test_metadata_creates_on_sqlite_and_relationships_work():
 def test_migration_chain_head():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0004_reachability"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0005_rbac"]

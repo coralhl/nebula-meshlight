@@ -1,3 +1,4 @@
+
 """DNS record endpoints for the v1 API."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def list_dns_records(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.dns_records.list_dns_records(
         db, network_id, limit=limit, offset=offset
@@ -35,7 +36,7 @@ def create_dns_record(
     network_id: int,
     payload: schemas.DnsRecordCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     record = crud.dns_records.create_dns_record(db, network_id, payload)
     crud.audit.record_event(
@@ -52,7 +53,7 @@ def update_dns_record(
     record_id: int,
     payload: schemas.DnsRecordUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     record = crud.dns_records.update_dns_record(
         db, network_id, record_id, payload
@@ -70,7 +71,7 @@ def delete_dns_record(
     network_id: int,
     record_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     crud.dns_records.delete_dns_record(db, network_id, record_id)
     crud.audit.record_event(

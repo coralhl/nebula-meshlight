@@ -74,6 +74,11 @@ class Network(Base):
     dns_records = relationship("DnsRecord", back_populates="network")
     resources = relationship("Resource", back_populates="network")
     resource_groups = relationship("ResourceGroup", back_populates="network")
+    user_permissions = relationship(
+        "UserNetworkPermission",
+        back_populates="network",
+        cascade="all, delete-orphan",
+    )
 
 
 class Node(Base):
@@ -509,3 +514,80 @@ class User(Base):
     username = Column(String, unique=True, nullable=False)
     password_hash = Column(String, nullable=False)
     is_admin = Column(Boolean, default=False)
+    role = Column(String(32), nullable=False, default="viewer")
+
+    permissions = relationship(
+        "UserNetworkPermission",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    def __init__(self, **kwargs):
+        if "role" not in kwargs:
+            kwargs["role"] = (
+                "system_admin" if kwargs.get("is_admin") else "viewer"
+            )
+        if "is_admin" not in kwargs:
+            kwargs["is_admin"] = kwargs.get("role") == "system_admin"
+        super().__init__(**kwargs)
+
+    @property
+    def network_ids(self) -> list[int]:
+        return sorted(permission.network_id for permission in self.permissions)
+
+
+class UserNetworkPermission(Base):
+    """Per-network access grant for a non-system user."""
+
+    __tablename__ = "user_network_permissions"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "network_id", name="uq_user_network_permissions"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    network_id = Column(
+        Integer,
+        ForeignKey("networks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    user = relationship("User", back_populates="permissions")
+    network = relationship("Network")
+
+
+class Invitation(Base):
+    """One-time account invitation; only the token hash is stored."""
+
+    __tablename__ = "invitations"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_invitations_token_hash"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    token_hash = Column(String, nullable=False)
+    role = Column(String(32), nullable=False, default="viewer")
+    network_ids = Column(JSON, nullable=False, default=list)
+    created_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    used_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)

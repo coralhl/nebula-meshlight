@@ -31,7 +31,13 @@ def _create_ca(session_factory, name="corp-ca"):
 def test_auth_me_available_to_any_authenticated_user(client, user_headers):
     resp = client.get("/api/v1/auth/me", headers=user_headers["user"])
     assert resp.status_code == 200
-    assert resp.json() == {"id": 2, "username": "viewer", "is_admin": False}
+    assert resp.json() == {
+        "id": 2,
+        "username": "viewer",
+        "is_admin": False,
+        "role": "viewer",
+        "network_ids": [],
+    }
 
     unauth = client.get("/api/v1/auth/me")
     assert unauth.status_code == 401
@@ -41,10 +47,21 @@ def test_auth_me_available_to_any_authenticated_user(client, user_headers):
 
 
 def test_admin_only_endpoints_user_gets_403(client, user_headers):
-    for path in ("/api/v1/cas", "/api/v1/networks"):
+    for path in (
+        "/api/v1/cas",
+        "/api/v1/users",
+        "/api/v1/invitations",
+        "/api/v1/settings",
+        "/api/v1/audit-events",
+    ):
         resp = client.get(path, headers=user_headers["user"])
         assert resp.status_code == 403
         assert resp.json()["code"] == "forbidden"
+
+    # Viewers can list networks, but only networks assigned to them.
+    networks = client.get("/api/v1/networks", headers=user_headers["user"])
+    assert networks.status_code == 200
+    assert networks.json()["items"] == []
 
 
 def test_cas_crud_and_secret_hiding(

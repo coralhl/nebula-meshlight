@@ -1,3 +1,4 @@
+
 """Policy endpoints for the v1 API."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import require_network_read, require_network_write
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def list_policies(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_read),
 ):
     items, total = crud.policies.list_policies(
         db, network_id, limit=limit, offset=offset
@@ -33,7 +34,7 @@ def create_policy(
     network_id: int,
     payload: schemas.PolicyCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     policy = crud.policies.create_policy(db, network_id, payload)
     crud.audit.record_event(
@@ -50,7 +51,7 @@ def update_policy(
     policy_id: int,
     payload: schemas.PolicyUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     policy = crud.policies.update_policy(db, network_id, policy_id, payload)
     crud.audit.record_event(
@@ -66,7 +67,7 @@ def delete_policy(
     network_id: int,
     policy_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_network_write),
 ):
     crud.policies.delete_policy(db, network_id, policy_id)
     crud.audit.record_event(

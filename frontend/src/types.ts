@@ -5,10 +5,34 @@ export interface Page<T> {
   offset: number
 }
 
+export type UserRole = 'system_admin' | 'network_admin' | 'viewer'
+
 export interface User {
   id: number
   username: string
   is_admin: boolean
+  role: UserRole
+  network_ids: number[]
+}
+
+export interface Invitation {
+  id: number
+  role: UserRole
+  network_ids: number[]
+  created_at: string
+  expires_at: string
+  used_at: string | null
+  revoked_at: string | null
+}
+
+export interface InvitationSecret extends Invitation {
+  token: string
+}
+
+export interface InvitationPublicInfo {
+  role: UserRole
+  networks: { id: number; name: string }[]
+  expires_at: string
 }
 
 export interface CA {
