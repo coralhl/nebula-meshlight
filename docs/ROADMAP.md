@@ -60,7 +60,7 @@
 3. UI Updates: запуск rollout, прогресс, пауза/откат.
 4. Опционально окно обновления.
 
-### 3.7c. Передача ОС и архитектуры агентом (реализовано, выкатывается)
+### 3.7c. Передача ОС и архитектуры агентом (готово)
 
 - **Агент:** при enroll и каждом heartbeat передавать `os` (`linux`/`windows`), `arch` (`amd64`/`arm64` и др.), версию/дистрибутив ОС (`os_version`, например `Ubuntu 24.04` / `Windows 11`) и ядро/сборку; сбор через `runtime.GOOS`/`runtime.GOARCH` и ОС-специфичные источники (`/etc/os-release`, Windows registry/API) с безопасным fallback. Поля опциональны для совместимости со старыми агентами.
 - **Backend:** миграция `0008_agent_os` (`nodes.os`, `nodes.arch`, `nodes.os_version`, `nodes.kernel_version`); прием и валидация полей в `EnrollRequest` и `HeartbeatRequest`; сохранение в `crud/agent.py`; отдача в `PeerOut` и `NetworkStatus`; не сбрасывать значения при heartbeat без новых полей.
@@ -99,7 +99,7 @@
 4. 3.7a Docker/Windows headless — готово (`v0.5.0`).
 5. 3.7b GUI-компаньон (Fyne) — готово (проверено на EndeavourOS).
 6. 3.8 MCP-сервер управления NML (3.8a read-only → 3.8b write с подтверждением → 3.8c упаковка).
-7. 3.7c Передача ОС/архитектуры агентом (нужна для платформенных обновлений 3.6).
+7. 3.7c Передача ОС/архитектуры агентом — готово (нужна для платформенных обновлений 3.6).
 8. 3.6 Signed releases + staged rollout (включая Windows self-update).
 
 ## Риски и меры
