@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-alpine AS web-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.24-alpine AS agent-builder
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS agent-builder
 WORKDIR /src
 COPY agent/ ./
 ARG TARGETOS=linux
@@ -15,7 +15,7 @@ ARG TARGETARCH=amd64
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/nebula-agent ./cmd/nebula-agent
 
-FROM alpine:3.22 AS nebula-downloader
+FROM --platform=$BUILDPLATFORM alpine:3.22 AS nebula-downloader
 ARG NEBULA_VERSION=1.12.0
 ARG TARGETARCH=amd64
 RUN apk add --no-cache curl tar \
