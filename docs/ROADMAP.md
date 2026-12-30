@@ -19,7 +19,7 @@
 - **UI:** поле «Автопродление» в карточке peer.
 - **Тесты:** расчёт/jitter, продление по state/heartbeat, отсутствие продления до срока, revoked/disabled, ошибка подписи и backoff.
 
-## 3.2. Drift detection на агенте (реализовано, выкатывается)
+## 3.2. Drift detection на агенте (готово)
 
 - **Агент:** манифест `<data-dir>/applied_files.json` (sha256 `config.yml`, `ca.crt`, `node.crt`, версия/хеш state). Проверка перед каждым `Step`, включая ответ 304.
 - При расхождении: лог `drift detected`, сброс ETag, повторный fetch/apply, `drift reverted`; ошибка apply → `degraded` + backoff; отсутствие/изменение `node.key` — сообщать без попытки восстановления.
