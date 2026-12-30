@@ -17,6 +17,8 @@ import (
 	"nebula-meshlight/agent/internal/config"
 )
 
+var downloadTimeout = 2 * time.Minute
+
 // Run downloads, verifies and installs the signed release offered by the
 // control plane for the cli `nebula-agent update` command.
 func Run(ctx context.Context, cfg *config.AgentConfig, currentVersion string, force bool) error {
@@ -96,7 +98,9 @@ func installTo(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpda
 	if downloadURL == "" {
 		return errors.New("update download URL is empty")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	downloadCtx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(downloadCtx, http.MethodGet, downloadURL, nil)
 	if err != nil {
 		return err
 	}

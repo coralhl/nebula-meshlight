@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { api } from '../api'
 import type { Group, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
@@ -440,8 +440,6 @@ export default function MapPage() {
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
   const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
-  const showEdgeLabels = false
-  const showEdgeCounts = true
 
   const edgeState = (a: number, b: number) => {
     if (selectedId === null) return ''
@@ -658,7 +656,11 @@ export default function MapPage() {
                           const path = curvePath(start, end, bend, hasReverse ? 0.32 : 0.5)
                           const state = edgeState(edge.from.id, edge.to.id)
                           const edgeId = `pol-${edge.from.id}-${edge.to.id}`
-                          const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
+                          const selectEdge = (event: { stopPropagation: () => void }) => {
+                            if (suppressClickRef.current) {
+                              suppressClickRef.current = false
+                              return
+                            }
                             event.stopPropagation()
                             setSelectedId(null)
                             setSelectedEdge({
@@ -679,51 +681,33 @@ export default function MapPage() {
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
-                              {showEdgeLabels
-                                ? edge.labels.map((fullLabel, index) => {
-                                    const label = truncate(fullLabel, 30)
-                                    const width = label.length * 5.7 + 18
-                                    const offsetY = (index - (edge.labels.length - 1) / 2) * 24
-                                    return (
-                                      <g
-                                        key={index}
-                                        transform={`translate(${path.lx},${path.ly + offsetY})`}
-                                        className="map-edge-pill-group"
-                                      >
-                                        <rect
-                                          x={-width / 2}
-                                          y={-10}
-                                          width={width}
-                                          height={20}
-                                          rx={10}
-                                          className="map-edge-pill"
-                                        />
-                                        <text y={3.5} textAnchor="middle" className="map-edge-label">
-                                          {label}
-                                        </text>
-                                      </g>
-                                    )
-                                  })
-                                : showEdgeCounts ? (
-                                    <g
-                                      transform={`translate(${path.lx},${path.ly})`}
-                                      className="map-edge-count-group"
-                                      onClick={selectEdge}
-                                    >
-                                      <rect
-                                        x={-countWidth / 2}
-                                        y={-10}
-                                        width={countWidth}
-                                        height={20}
-                                        rx={10}
-                                        className="map-edge-count-bg"
-                                      />
-                                      <text y={3.5} textAnchor="middle" className="map-edge-count-text">
-                                        {edge.labels.length}
-                                      </text>
-                                      <title>{edge.labels.join('\n')}</title>
-                                    </g>
-                                  ) : null}
+                              {<g
+                              transform={`translate(${path.lx},${path.ly})`}
+                              className="map-edge-count-group"
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
+                              onClick={selectEdge}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault()
+                                  selectEdge(event)
+                                }
+                              }}
+                            >
+                              <rect
+                                x={-countWidth / 2}
+                                y={-10}
+                                width={countWidth}
+                                height={20}
+                                rx={10}
+                                className="map-edge-count-bg"
+                              />
+                              <text y={3.5} textAnchor="middle" className="map-edge-count-text">
+                                {edge.labels.length}
+                              </text>
+                              <title>{edge.labels.join('\n')}</title>
+                            </g>}
                             </g>
                           )
                         })
@@ -741,7 +725,11 @@ export default function MapPage() {
                           const path = curvePath(start, end, bend)
                           const state = edgeState(edge.from.id, edge.to.via_peer_id)
                           const edgeId = `respol-${edge.from.id}-${edge.to.id}`
-                          const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
+                          const selectEdge = (event: { stopPropagation: () => void }) => {
+                            if (suppressClickRef.current) {
+                              suppressClickRef.current = false
+                              return
+                            }
                             event.stopPropagation()
                             setSelectedId(null)
                             setSelectedEdge({
@@ -762,51 +750,33 @@ export default function MapPage() {
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
-                              {showEdgeLabels
-                                ? edge.labels.map((fullLabel, index) => {
-                                    const label = truncate(fullLabel, 30)
-                                    const width = label.length * 5.7 + 18
-                                    const offsetY = (index - (edge.labels.length - 1) / 2) * 24
-                                    return (
-                                      <g
-                                        key={index}
-                                        transform={`translate(${path.lx},${path.ly + offsetY})`}
-                                        className="map-edge-pill-group"
-                                      >
-                                        <rect
-                                          x={-width / 2}
-                                          y={-10}
-                                          width={width}
-                                          height={20}
-                                          rx={10}
-                                          className="map-edge-pill"
-                                        />
-                                        <text y={3.5} textAnchor="middle" className="map-edge-label">
-                                          {label}
-                                        </text>
-                                      </g>
-                                    )
-                                  })
-                                : showEdgeCounts ? (
-                                    <g
-                                      transform={`translate(${path.lx},${path.ly})`}
-                                      className="map-edge-count-group"
-                                      onClick={selectEdge}
-                                    >
-                                      <rect
-                                        x={-countWidth / 2}
-                                        y={-10}
-                                        width={countWidth}
-                                        height={20}
-                                        rx={10}
-                                        className="map-edge-count-bg"
-                                      />
-                                      <text y={3.5} textAnchor="middle" className="map-edge-count-text">
-                                        {edge.labels.length}
-                                      </text>
-                                      <title>{edge.labels.join('\n')}</title>
-                                    </g>
-                                  ) : null}
+                              {<g
+                              transform={`translate(${path.lx},${path.ly})`}
+                              className="map-edge-count-group"
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
+                              onClick={selectEdge}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault()
+                                  selectEdge(event)
+                                }
+                              }}
+                            >
+                              <rect
+                                x={-countWidth / 2}
+                                y={-10}
+                                width={countWidth}
+                                height={20}
+                                rx={10}
+                                className="map-edge-count-bg"
+                              />
+                              <text y={3.5} textAnchor="middle" className="map-edge-count-text">
+                                {edge.labels.length}
+                              </text>
+                              <title>{edge.labels.join('\n')}</title>
+                            </g>}
                             </g>
                           )
                         })

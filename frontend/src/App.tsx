@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useI18n } from './i18n'
 import { AuthProvider, useAuth } from './auth'
@@ -29,6 +29,19 @@ const UsersPage = lazy(() => import('./pages/UsersPage'))
 const SecurityPage = lazy(() => import('./pages/SecurityPage'))
 const SetupWizard = lazy(() => import('./pages/SetupWizard'))
 
+function PageFallback() {
+  const { t } = useI18n()
+  return <div className="centered muted">{t('Загрузка...')}</div>
+}
+
+function lazyElement(Component: LazyExoticComponent<ComponentType>) {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <Component />
+    </Suspense>
+  )
+}
+
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const { t } = useI18n()
@@ -40,15 +53,13 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const { t } = useI18n()
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Suspense fallback={<div className="centered muted">{t('Загрузка...')}</div>}>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/invite/:token" element={<InviteAcceptPage />} />
-          <Route path="/setup" element={<SetupWizard />} />
+          <Route path="/login" element={lazyElement(LoginPage)} />
+          <Route path="/invite/:token" element={lazyElement(InviteAcceptPage)} />
+          <Route path="/setup" element={lazyElement(SetupWizard)} />
           <Route
             element={
               <RequireAuth>
@@ -58,30 +69,29 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<OverviewPage />} />
-            <Route path="map" element={<MapPage />} />
-            <Route path="peers" element={<PeersPage />} />
-            <Route path="certificates" element={<CertificatesPage />} />
-            <Route path="setup-keys" element={<SetupKeysPage />} />
-            <Route path="install" element={<InstallPage />} />
-            <Route path="groups" element={<GroupsPage />} />
-            <Route path="policies" element={<PoliciesPage />} />
-            <Route path="resources" element={<ResourcesPage />} />
-            <Route path="routes" element={<RoutesPage />} />
-            <Route path="dns" element={<DnsPage />} />
-            <Route path="networks" element={<NetworksPage />} />
-            <Route path="cas" element={<CasPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="updates" element={<UpdatesPage />} />
-            <Route path="audit" element={<AuditPage />} />
-            <Route path="users" element={<UsersPage />} />
-            <Route path="invitations" element={<InvitationsPage />} />
-            <Route path="security" element={<SecurityPage />} />
-            <Route path="backup" element={<BackupPage />} />
+            <Route index element={lazyElement(OverviewPage)} />
+            <Route path="map" element={lazyElement(MapPage)} />
+            <Route path="peers" element={lazyElement(PeersPage)} />
+            <Route path="certificates" element={lazyElement(CertificatesPage)} />
+            <Route path="setup-keys" element={lazyElement(SetupKeysPage)} />
+            <Route path="install" element={lazyElement(InstallPage)} />
+            <Route path="groups" element={lazyElement(GroupsPage)} />
+            <Route path="policies" element={lazyElement(PoliciesPage)} />
+            <Route path="resources" element={lazyElement(ResourcesPage)} />
+            <Route path="routes" element={lazyElement(RoutesPage)} />
+            <Route path="dns" element={lazyElement(DnsPage)} />
+            <Route path="networks" element={lazyElement(NetworksPage)} />
+            <Route path="cas" element={lazyElement(CasPage)} />
+            <Route path="settings" element={lazyElement(SettingsPage)} />
+            <Route path="updates" element={lazyElement(UpdatesPage)} />
+            <Route path="audit" element={lazyElement(AuditPage)} />
+            <Route path="users" element={lazyElement(UsersPage)} />
+            <Route path="invitations" element={lazyElement(InvitationsPage)} />
+            <Route path="security" element={lazyElement(SecurityPage)} />
+            <Route path="backup" element={lazyElement(BackupPage)} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   )

@@ -320,6 +320,15 @@ export default function Layout() {
     setMobileNavOpen(false)
   }, [location.pathname])
 
+  useEffect(() => {
+    if (!mobileNavOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mobileNavOpen])
+
   function toggleGroup(title: string) {
     setCollapsed((prev) => ({ ...prev, [title]: !prev[title] }))
   }

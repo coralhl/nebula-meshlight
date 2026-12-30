@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"nebula-meshlight/agent/internal/api"
 	"nebula-meshlight/agent/internal/config"
@@ -118,5 +119,34 @@ func TestRollbackRestoresBackup(t *testing.T) {
 	data, err := os.ReadFile(exe)
 	if err != nil || string(data) != "good" {
 		t.Fatalf("restored=%q err=%v", data, err)
+	}
+}
+
+func TestInstallToHonorsDownloadTimeout(t *testing.T) {
+	content := []byte("binary-content")
+	info, _ := signedInfo(t, content, "0.8.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = w.Write(content)
+	}))
+	defer server.Close()
+	info.DownloadURL = server.URL + "/agent"
+
+	previousTimeout := downloadTimeout
+	downloadTimeout = 30 * time.Millisecond
+	t.Cleanup(func() { downloadTimeout = previousTimeout })
+
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "nebula-agent")
+	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.AgentConfig{ManagementURL: server.URL}
+	if err := installTo(context.Background(), cfg, info, exe); err == nil {
+		t.Fatal("expected download timeout error")
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil || string(data) != "old-binary" {
+		t.Fatalf("binary changed after timeout: %q err=%v", data, err)
 	}
 }
