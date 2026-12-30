@@ -3,6 +3,7 @@ import { useI18n } from './i18n'
 import { AuthProvider, useAuth } from './auth'
 import Layout from './layout'
 import AuditPage from './pages/AuditPage'
+import BackupPage from './pages/BackupPage'
 import CasPage from './pages/CasPage'
 import CertificatesPage from './pages/CertificatesPage'
 import DnsPage from './pages/DnsPage'
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="users" element={<UsersPage />} />
             <Route path="invitations" element={<InvitationsPage />} />
             <Route path="security" element={<SecurityPage />} />
+            <Route path="backup" element={<BackupPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

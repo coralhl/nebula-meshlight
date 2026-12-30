@@ -1,5 +1,7 @@
 import type {
   AuditEvent,
+  BackupImportResponse,
+  BackupStatus,
   CA,
   DnsRecord,
   Group,
@@ -112,6 +114,46 @@ async function login(username: string, password: string): Promise<LoginResult> {
   return JSON.parse(text)
 }
 
+async function exportBackup(passphrase: string, stepUpToken: string): Promise<Blob> {
+  const headers = new Headers()
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (stepUpToken) headers.set('X-Step-Up-Token', stepUpToken)
+  headers.set('Content-Type', 'application/json')
+  const resp = await fetch('/api/v1/backup/export', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ passphrase }),
+  })
+  if (!resp.ok) {
+    const text = await resp.text()
+    throw parseEnvelope(resp.status, text)
+  }
+  return resp.blob()
+}
+
+async function importBackup(
+  file: File,
+  passphrase: string,
+  stepUpToken: string,
+): Promise<BackupImportResponse> {
+  const headers = new Headers()
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (stepUpToken) headers.set('X-Step-Up-Token', stepUpToken)
+  const form = new FormData()
+  form.append('file', file)
+  form.append('passphrase', passphrase)
+  const resp = await fetch('/api/v1/backup/import', {
+    method: 'POST',
+    headers,
+    body: form,
+  })
+  const text = await resp.text()
+  if (!resp.ok) throw parseEnvelope(resp.status, text)
+  return JSON.parse(text) as BackupImportResponse
+}
+
 async function verifyTwoFactor(
   pendingToken: string,
   code: string,
@@ -131,6 +173,10 @@ export const api = {
     request<User>('/setup/admin', { method: 'POST', body: data }),
 
   me: () => request<User>('/v1/auth/me'),
+
+  backupStatus: () => request<BackupStatus>('/v1/backup/status'),
+  exportBackup,
+  importBackup,
 
   listCas: (limit = 200, offset = 0) =>
     request<Page<CA>>(`/v1/cas?limit=${limit}&offset=${offset}`),

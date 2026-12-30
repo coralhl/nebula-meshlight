@@ -21,6 +21,7 @@ from .routers import agent, auth, install, invitations, setup
 from .routers.v1 import auth as auth_v1
 from .routers.v1 import (
     audit,
+    backup,
     cas,
     dns_records,
     groups,
@@ -48,6 +49,7 @@ app.include_router(
 )
 app.include_router(auth_v1.router, prefix="/api/v1/auth", tags=["v1-auth"])
 app.include_router(cas.router, prefix="/api/v1/cas", tags=["v1-cas"])
+app.include_router(backup.router, prefix="/api/v1/backup", tags=["v1-backup"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["v1-users"])
 app.include_router(
     invitations_v1.router,

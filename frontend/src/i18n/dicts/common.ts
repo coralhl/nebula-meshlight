@@ -34,6 +34,32 @@ const dict: Record<string, string> = {
   'Сертификат до': 'Certificate expires',
   'Автопродление': 'Auto-renewal',
   'Безопасность': 'Security',
+  'Бэкап': 'Backup',
+  'Резервное копирование': 'Backup and restore',
+  'Экспорт и импорт зашифрованного инстанса': 'Encrypted instance export and import',
+  'Состояние инстанса': 'Instance state',
+  'Инстанс пуст — импорт разрешён': 'Instance is empty — import allowed',
+  'Инстанс содержит данные': 'Instance contains data',
+  "Импорт доступен только в пустой инстанс (один system_admin без CA, сетей и peer'ов).":
+    'Import is allowed only into an empty instance (one system_admin without CAs, networks or peers).',
+  'Скачать резервную копию': 'Download backup',
+  'Парольная фраза для шифрования архива (минимум 8 символов)':
+    'Passphrase to encrypt the archive (at least 8 characters)',
+  'Архив содержит расшифрованные ключи CA, TOTP-секреты и настройки внутри AES-256-GCM. Парольная фраза не сохраняется.':
+    'The archive contains decrypted CA keys, TOTP secrets and settings inside AES-256-GCM. The passphrase is not stored.',
+  'Резервная копия скачана': 'Backup downloaded',
+  'Экспорт...': 'Exporting...',
+  'Импорт резервной копии': 'Import backup',
+  'Файл .nmlbackup': '.nmlbackup file',
+  'Парольная фраза': 'Passphrase',
+  'Импортировать': 'Import',
+  'Импорт...': 'Importing...',
+  'Импорт заменит данные инстанса и учётные записи. Продолжить?':
+    'Import will replace instance data and accounts. Continue?',
+  'Импорт выполнен. Войдите с учётными данными импортированного инстанса.':
+    'Import completed. Sign in with the imported instance credentials.',
+  'Импорт заменит текущие учётные записи и настройки данными из архива. После импорта потребуется войти заново.':
+    'Import will replace current accounts and settings with archive data. You will need to sign in again.',
   'Двухфакторная аутентификация': 'Two-factor authentication',
   'Двухфакторная аутентификация и коды восстановления':
     'Two-factor authentication and recovery codes',

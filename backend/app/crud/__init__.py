@@ -19,6 +19,7 @@ from . import (
     users,
     invitations,
     totp,
+    backup,
 )
 
 __all__ = [
@@ -40,4 +41,5 @@ __all__ = [
     "users",
     "invitations",
     "totp",
+    "backup",
 ]

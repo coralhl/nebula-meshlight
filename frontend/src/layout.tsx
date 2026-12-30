@@ -233,6 +233,7 @@ const navGroups: { title: string; adminOnly?: boolean; items: NavItem[] }[] = [
     items: [
       { to: '/users', label: 'Пользователи', icon: 'groups' },
       { to: '/invitations', label: 'Приглашения', icon: 'keys' },
+      { to: '/backup', label: 'Бэкап', icon: 'ca' },
     ],
   },
 ]

@@ -29,6 +29,7 @@ from .auth import (
     UserRole,
 )
 from .audit import AuditEventOut, AuditEventPage
+from .backup import BackupImportResponse, BackupPassphrase, BackupStatus
 from .ca import CACreate, CAOut
 from .common import Page, PatchModel, ORMModel, SchemaModel
 from .dns import DnsRecordCreate, DnsRecordOut, DnsRecordUpdate
@@ -75,6 +76,9 @@ from .updates import AgentUpdateInfo
 
 __all__ = [
     "AgentStateResponse",
+    "BackupStatus",
+    "BackupPassphrase",
+    "BackupImportResponse",
     "AuditEventOut",
     "AuditEventPage",
     "AgentStatus",

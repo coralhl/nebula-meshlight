@@ -30,6 +30,18 @@ export interface InvitationSecret extends Invitation {
   token: string
 }
 
+export interface BackupStatus {
+  format_version: number
+  instance_empty: boolean
+  can_import: boolean
+  counts: Record<string, number>
+}
+
+export interface BackupImportResponse {
+  imported: Record<string, number>
+  message: string
+}
+
 export interface InvitationPublicInfo {
   role: UserRole
   networks: { id: number; name: string }[]
