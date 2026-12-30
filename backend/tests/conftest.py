@@ -1,6 +1,11 @@
 """Shared pytest fixtures: in-memory DB, TestClient, auth headers."""
 
 import os
+import sys
+from pathlib import Path
+
+# Allow running pytest from the repository root (`pytest backend/tests`).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 os.environ.setdefault(
     "SECRET_KEY", "test-secret-key-0123456789abcdef0123456789abcdef"

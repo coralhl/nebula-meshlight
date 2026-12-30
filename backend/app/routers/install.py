@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 
 router = APIRouter()
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 ARTIFACTS = {
     "nebula": PROJECT_ROOT / "bin" / "nebula",

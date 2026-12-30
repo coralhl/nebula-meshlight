@@ -2,9 +2,9 @@
 """Create or reset an administrator in the control plane database.
 
 Usage:
-    .venv/bin/python scripts/create_admin.py --username admin
-    ADMIN_PASSWORD=... .venv/bin/python scripts/create_admin.py --username admin
-    .venv/bin/python scripts/create_admin.py --username admin --update
+    .venv/bin/python backend/scripts/create_admin.py --username admin
+    ADMIN_PASSWORD=... .venv/bin/python backend/scripts/create_admin.py --username admin
+    .venv/bin/python backend/scripts/create_admin.py --username admin --update
 """
 
 import argparse

@@ -9,7 +9,7 @@ import pytest
 from app.utils import nebula as nebula_utils
 from app.utils.certs import cert_fingerprint
 
-BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
+BIN_DIR = Path(__file__).resolve().parents[2] / "bin"
 CERT_BIN = BIN_DIR / "nebula-cert"
 
 pytestmark = pytest.mark.skipif(

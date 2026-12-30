@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.utils import nebula as nebula_utils
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 AGENT_BIN = PROJECT_ROOT / "bin" / "nebula-agent"
 VERSION_RE = re.compile(r"(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?)")
 GITHUB_LATEST_URL = "https://api.github.com/repos/slackhq/nebula/releases/latest"

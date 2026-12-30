@@ -6,7 +6,10 @@ __pycache__
 *.pyc
 .pytest_cache
 bin
+backend/tests
 tests
-web/node_modules
-web/dist
+frontend/node_modules
+frontend/dist
 docs
+**/.pytest_cache
+**/__pycache__

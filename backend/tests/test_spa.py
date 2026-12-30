@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 pytestmark = pytest.mark.skipif(
     not (DIST / "index.html").exists(), reason="web UI is not built"

@@ -38,4 +38,4 @@ nebula-agent run --data-dir /var/lib/nebula-agent
 cd agent && go test ./...
 ```
 
-Полный E2E с реальными бинарниками: `tests/e2e/agent_e2e.py` (нужен root и `/dev/net/tun`).
+Полный E2E с реальными бинарниками: `backend/tests/e2e/agent_e2e.py` (нужен root и `/dev/net/tun`).

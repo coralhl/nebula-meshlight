@@ -2,9 +2,9 @@
 
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY web/ ./
+COPY frontend/ ./
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS agent-builder
@@ -32,17 +32,14 @@ ENV PYTHONUNBUFFERED=1 \
     NEBULA_CERT_BIN=/app/bin/nebula-cert
 
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
 
-COPY app ./app
-COPY alembic ./alembic
-COPY alembic.ini ./
-COPY scripts ./scripts
+COPY backend/ ./backend/
 COPY agent/systemd ./agent/systemd
 COPY --from=nebula-downloader /out/nebula /out/nebula-cert ./bin/
 COPY --from=agent-builder /out/nebula-agent ./bin/nebula-agent
-COPY --from=web-builder /web/dist ./web/dist
+COPY --from=web-builder /web/dist ./frontend/dist
 COPY deploy/docker-entrypoint.sh /usr/local/bin/nebula-meshlight-entrypoint
 
 RUN chmod +x /usr/local/bin/nebula-meshlight-entrypoint \
@@ -54,4 +51,5 @@ USER nebula
 EXPOSE 8300
 HEALTHCHECK --interval=10s --timeout=5s --retries=10 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8300/api/setup/status', timeout=3)"
+WORKDIR /app/backend
 ENTRYPOINT ["nebula-meshlight-entrypoint"]

@@ -5,13 +5,9 @@ on:
     branches:
       - main
     paths:
-      - 'app/**'
-      - 'web/**'
+      - 'backend/**'
+      - 'frontend/**'
       - 'agent/**'
-      - 'alembic/**'
-      - 'alembic.ini'
-      - 'requirements.txt'
-      - 'scripts/**'
       - 'deploy/docker-entrypoint.sh'
       - 'Dockerfile'
       - '.dockerignore'
@@ -56,23 +52,3 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
-
-      - name: Copy latest to private registry
-        uses: coralhl/skopeo-action@08f6e2f68b5ae8346cda0224144b193018ad61ba
-        with:
-          source: docker://docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
-          target: docker://${{ secrets.PRIV_REG }}/${{ secrets.PRIV_REG_USERNAME }}/${{ env.IMAGE_NAME }}:latest
-          source_username: ${{ secrets.DOCKERHUB_USERNAME }}
-          source_password: ${{ secrets.DOCKERHUB_PASSWORD }}
-          target_username: ${{ secrets.PRIV_REG_USERNAME }}
-          target_password: ${{ secrets.PRIV_REG_PASSWORD }}
-
-      - name: Copy commit tag to private registry
-        uses: coralhl/skopeo-action@08f6e2f68b5ae8346cda0224144b193018ad61ba
-        with:
-          source: docker://docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          target: docker://${{ secrets.PRIV_REG }}/${{ secrets.PRIV_REG_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          source_username: ${{ secrets.DOCKERHUB_USERNAME }}
-          source_password: ${{ secrets.DOCKERHUB_PASSWORD }}
-          target_username: ${{ secrets.PRIV_REG_USERNAME }}
-          target_password: ${{ secrets.PRIV_REG_PASSWORD }}

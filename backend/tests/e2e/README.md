@@ -15,7 +15,7 @@ DNS на lighthouse и subnet route через gateway.
 Запуск из корня проекта:
 
 ```sh
-sudo .venv/bin/python tests/e2e/agent_e2e.py
+sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 ```
 
 Скрипт сам создаёт и удаляет bridge, netns, тестовые записи в БД и временные

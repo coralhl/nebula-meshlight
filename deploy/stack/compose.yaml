@@ -17,7 +17,7 @@ services:
       - "${DB_BIND:-127.0.0.1}:${DB_PORT:-5433}:5432"
 
   app:
-    image: ${APP_IMAGE:-reg.xciii.ru/coral/nebula-meshlight:latest}
+    image: ${APP_IMAGE:-coralhl/nebula-meshlight:latest}
     restart: unless-stopped
     depends_on:
       db:
@@ -32,7 +32,7 @@ services:
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8300}:8300"
 
   lighthouse:
-    image: ${APP_IMAGE:-reg.xciii.ru/coral/nebula-meshlight:latest}
+    image: ${APP_IMAGE:-coralhl/nebula-meshlight:latest}
     restart: unless-stopped
     hostname: home-docker
     user: "0:0"

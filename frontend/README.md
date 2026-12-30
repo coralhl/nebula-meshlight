@@ -5,7 +5,7 @@ React + TypeScript + Vite панель управления Nebula Meshlight п�
 ## Разработка
 
 ```sh
-cd web
+cd frontend
 npm install
 npm run dev
 ```
@@ -15,8 +15,8 @@ Dev-сервер: `http://127.0.0.1:5173`, запросы `/api` проксир�
 ## Сборка
 
 ```sh
-cd web
+cd frontend
 npm run build
 ```
 
-Результат в `web/dist`; FastAPI раздаёт его как SPA на `/` (если `web/dist` существует).
+Результат в `frontend/dist`; FastAPI раздаёт его как SPA на `/` (если `frontend/dist` существует).

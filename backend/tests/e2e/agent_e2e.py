@@ -6,7 +6,7 @@ Runs a control plane on 172.30.30.1:8312, three agents in netns (lighthouse,
 web, db), checks policy allow/deny, lighthouse DNS and a subnet route.
 
 Run from the project root:
-    sudo .venv/bin/python tests/e2e/agent_e2e.py
+    sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 """
 
 import os
@@ -19,8 +19,9 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[3]
+BACKEND_ROOT = REPO_ROOT / "backend"
+sys.path.insert(0, str(BACKEND_ROOT))
 
 if os.geteuid() != 0:
     sys.exit("SKIP: run as root (network namespaces and /dev/net/tun are required)")
@@ -37,11 +38,11 @@ from app import models
 from app.database import SessionLocal
 from app.utils.security import create_access_token
 
-VENV = ROOT / ".venv"
+VENV = REPO_ROOT / ".venv"
 UVICORN = VENV / "bin" / "uvicorn"
-AGENT = ROOT / "bin" / "nebula-agent"
-NEBULA = ROOT / "bin" / "nebula"
-NEBULA_CERT = ROOT / "bin" / "nebula-cert"
+AGENT = REPO_ROOT / "bin" / "nebula-agent"
+NEBULA = REPO_ROOT / "bin" / "nebula"
+NEBULA_CERT = REPO_ROOT / "bin" / "nebula-cert"
 API_PORT = 8312
 HOST_IP = "172.30.30.1"
 BRIDGE = "nbe2e-br"
@@ -113,7 +114,7 @@ def main():
         logs.append(uvicorn_log)
         uvicorn_proc = subprocess.Popen(
             [str(UVICORN), "app.main:app", "--host", "0.0.0.0", "--port", str(API_PORT)],
-            cwd=ROOT,
+            cwd=BACKEND_ROOT,
             stdout=uvicorn_log,
             stderr=subprocess.STDOUT,
         )

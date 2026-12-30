@@ -5,7 +5,7 @@
 ## 1. Архитектура
 
 - **control plane** (Nebula Meshlight): FastAPI + React UI + PostgreSQL. Хранит CA, сети, peer'ы, группы, политики, ресурсы, DNS, настройки, журнал операций. Выпускает сертификаты через `nebula-cert`.
-- **web UI**: статика в `web/dist`, раздаётся FastAPI на `/`.
+- **web UI**: статика в `frontend/dist`, раздаётся FastAPI на `/`.
 - **peer agent** (`nebula-agent`, Go): ставится на каждый Linux-хост, получает desired state, пишет конфиг Nebula, запускает/перезагружает `nebula`, управляет DNS/маршрутами/NAT.
 - **данные**: сам `nebula` (P2P, lighthouse, relay, firewall). Lighthouses — всегда доступные peer'ы; один lighthouse обязателен для discovery.
 
@@ -71,7 +71,7 @@ docker compose up -d --build
 
 Что происходит:
 
-- собирается образ `app`: web UI (Node), Python-зависимости, копируются `app/`, `alembic/`, `scripts/`, `agent/systemd/`, `bin/`, `web/dist`;
+- собирается образ `app`: web UI (Node), Python-зависимости, копируются `backend/`, `agent/systemd/`, `bin/`, `frontend/dist`;
 - `app` ждёт healthy `postgres`, выполняет `alembic upgrade head` и запускает uvicorn на `APP_PORT` (по умолчанию `8300`);
 - контейнер работает от непривилегированного пользователя `nebula`;
 - healthcheck: `/api/setup/status`.
@@ -91,8 +91,8 @@ curl http://127.0.0.1:8300/api/setup/status
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/alembic upgrade head
+.venv/bin/pip install -r backend/requirements.txt
+.venv/bin/alembic -c backend/alembic.ini upgrade head
 cp deploy/nebula-meshlight.service ~/.config/systemd/user/nebula-meshlight.service
 systemctl --user daemon-reload
 systemctl --user enable --now nebula-meshlight.service
@@ -103,7 +103,7 @@ systemctl --user enable --now nebula-meshlight.service
 Запуск вручную для отладки:
 
 ```sh
-.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8300
+.venv/bin/uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8300
 ```
 
 ## 6. HTTPS и внешний URL
@@ -150,7 +150,7 @@ server {
    - настройки по умолчанию.
 3. Либо создайте администратора вручную:
    ```sh
-   .venv/bin/python scripts/create_admin.py --username admin
+   .venv/bin/python backend/scripts/create_admin.py --username admin
    ```
    и войдите на `/login`.
 
@@ -252,7 +252,7 @@ Control plane-бинарники: замените файлы в `bin/`, пер�
 
 - PostgreSQL: `pg_dump -Fc nebula_meshlight > nebula_meshlight.dump`; восстановление `pg_restore -d nebula_meshlight nebula_meshlight.dump`.
 - Обязательно сохраните `.env` (особенно `NEBULA_MASTER_KEY` и `SECRET_KEY`). Без `NEBULA_MASTER_KEY` CA-ключи из БД не расшифровать.
-- После восстановления БД выполните `alembic upgrade head`.
+- После восстановления БД выполните `alembic -c backend/alembic.ini upgrade head`.
 
 ## 11. Troubleshooting
 
@@ -261,13 +261,13 @@ Control plane-бинарники: замените файлы в `bin/`, пер�
 - **Ping не идёт между peer'ами**: Nebula firewall default deny; политики направленные. Для ICMP нужны правила в обе стороны (`A → B` и `B → A`) или политика `any → any`.
 - **Ресурс/подсеть недоступна**: проверьте, что создана политика на ресурс/группу ресурсов с нужными proto/ports, и что routing peer перевыпустил сертификат (UI делает это автоматически при сохранении ресурса).
 - **GitHub update check недоступен**: на странице обновлений будет предупреждение; локальные версии и обновление агентов работают без GitHub.
-- **Первый админ забыт**: `.venv/bin/python scripts/create_admin.py --username admin --update`.
+- **Первый админ забыт**: `.venv/bin/python backend/scripts/create_admin.py --username admin --update`.
 
 ## 12. Проверка после развёртывания
 
 ```sh
-.venv/bin/python -m pytest -q
-.venv/bin/alembic check
+.venv/bin/python -m pytest -q backend/tests
+.venv/bin/alembic -c backend/alembic.ini check
 cd agent && go test ./... && go vet ./...
 cd ../web && npm run build
 ```
@@ -275,5 +275,5 @@ cd ../web && npm run build
 E2E с реальными бинарниками (нужен root и `/dev/net/tun`):
 
 ```sh
-sudo .venv/bin/python tests/e2e/agent_e2e.py
+sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 ```

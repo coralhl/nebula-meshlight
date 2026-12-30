@@ -89,7 +89,7 @@ app.include_router(updates.router, prefix="/api/v1/updates", tags=["v1-updates"]
 app.include_router(audit.router, prefix="/api/v1/audit-events", tags=["v1-audit"])
 app.include_router(agent.router, prefix="/api/agent/v1", tags=["agent"])
 
-WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+WEB_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if (WEB_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
 
