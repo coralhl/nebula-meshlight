@@ -68,7 +68,7 @@ def main() -> None:
         host = os.environ.get("NML_MCP_HOST", "127.0.0.1")
         port = int(os.environ.get("NML_MCP_PORT", "8765"))
         path = os.environ.get("NML_MCP_PATH", "/mcp")
-        http_token = os.environ.get("NML_MCP_HTTP_TOKEN", token)
+        http_token = os.environ.get("NML_MCP_HTTP_TOKEN", "").strip() or token
         app = server.streamable_http_app(
             streamable_http_path=path,
             host=host,

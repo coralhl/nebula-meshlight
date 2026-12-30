@@ -53,3 +53,20 @@ services:
       - ${LIGHTHOUSE_CONFIG_PATH:-/mnt/nvme/appdata/nebula-meshlight/lighthouse/config}:/etc/nebula
     ports:
       - "${LH_BIND:-0.0.0.0}:${LH_PORT:-4243}:4242/udp"
+
+  mcp:
+    image: ${MCP_IMAGE:-coralhl/nebula-meshlight-mcp:latest}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      NML_URL: http://app:8300
+      NML_API_TOKEN: ${MCP_API_TOKEN:?set MCP_API_TOKEN (create in NML UI -> Security -> API tokens)}
+      NML_MCP_ENABLE_WRITES: ${MCP_ENABLE_WRITES:-0}
+      NML_MCP_TRANSPORT: streamable-http
+      NML_MCP_HOST: 0.0.0.0
+      NML_MCP_PORT: 8765
+      NML_MCP_HTTP_TOKEN: ${MCP_HTTP_TOKEN:-}
+    ports:
+      - "${MCP_BIND:-127.0.0.1}:${MCP_PORT:-8765}:8765"

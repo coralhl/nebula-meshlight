@@ -69,6 +69,31 @@ docker run --rm -p 127.0.0.1:8765:8765 \
 
 Для удалённого HTTP-доступа ставьте MCP за reverse proxy с TLS.
 
+## 2.1. Сервис в Docker Compose stack
+
+В `deploy/stack/compose.yaml` добавлен сервис `mcp`:
+
+- образ `coralhl/nebula-meshlight-mcp:latest` (`MCP_IMAGE`);
+- подключение к `app` внутри compose-сети: `NML_URL=http://app:8300`;
+- `NML_MCP_TRANSPORT=streamable-http`, порт `127.0.0.1:8765` по умолчанию (`MCP_BIND`, `MCP_PORT`);
+- `NML_MCP_ENABLE_WRITES` по умолчанию `0` (read-only);
+- входящий Bearer-токен: `MCP_HTTP_TOKEN`, если не задан — используется `MCP_API_TOKEN`.
+
+Перед запуском создайте токен в UI (**Безопасность → API-токены**) и добавьте в `.env` рядом с compose:
+
+```sh
+MCP_API_TOKEN=nml_pat_...
+# опционально:
+# MCP_ENABLE_WRITES=0
+# MCP_HTTP_TOKEN=отдельный-токен-для-входящих-запросов
+# MCP_BIND=127.0.0.1
+# MCP_PORT=8765
+```
+
+Затем `docker compose up -d mcp`. URL MCP-клиента: `http://127.0.0.1:8765/mcp`, заголовок `Authorization: Bearer <MCP_HTTP_TOKEN или MCP_API_TOKEN>`.
+
+Для внешнего доступа не открывайте порт напрямую: поставьте MCP за reverse proxy с TLS и отдельным `MCP_HTTP_TOKEN`.
+
 ## 3. Read-only tools (3.8a)
 
 `get_current_user`, `list_networks`, `get_network_status`, `list_peers`, `get_peer`, `get_peer_config`, `get_peer_logs`, `list_groups`, `list_policies`, `list_resources`, `list_resource_groups`, `list_routes`, `list_dns_records`, `list_setup_keys`, `get_updates`, `list_audit_events`, `get_backup_status`, `list_users`, `list_invitations`.
