@@ -20,12 +20,16 @@ function actionLabel(action: string, t: TFunction): string {
     'peer.disable': t('Peer отключён'),
     'peer.enable': t('Peer включён'),
     'peer.revoke': t('Peer отозван'),
+    'peer.purge': t('Peer удалён навсегда'),
     'peer.reissue_cert': t('Сертификат перевыпущен'),
     'peer.rotate_token': t('Токен агента заменён'),
     'peer.enroll': t('Peer подключён'),
+    'peer.cert_auto_renew': t('Сертификат продлён автоматически'),
+    'peer.drift_detected': t('Обнаружен drift'),
     'setup_key.create': t('Setup key создан'),
     'setup_key.revoke': t('Setup key отозван'),
     'setup_key.purge': t('Setup key удалён'),
+    'setup_key.delete': t('Setup key удалён'),
     'setup_key.purge_revoked': t('Удалены отозванные setup keys'),
     'policy.create': t('Политика создана'),
     'policy.update': t('Политика изменена'),
@@ -44,16 +48,128 @@ function actionLabel(action: string, t: TFunction): string {
     'dns_record.delete': t('DNS-запись удалена'),
     'settings.update': t('Настройки изменены'),
     'auth.login': t('Вход в систему'),
+    'auth.step_up': t('Подтверждение действия'),
+    'auth.2fa_enabled': t('2FA включена'),
+    'auth.2fa_disabled': t('2FA отключена'),
     'setup.create_admin': t('Создан администратор'),
+    'api_token.create': t('API-токен создан'),
+    'api_token.revoke': t('API-токен отозван'),
+    'backup.export': t('Бэкап экспортирован'),
+    'backup.import': t('Бэкап импортирован'),
+    'invitation.create': t('Приглашение создано'),
+    'invitation.accept': t('Приглашение принято'),
+    'invitation.revoke': t('Приглашение отозвано'),
+    'user.update': t('Пользователь изменён'),
+    'user.delete': t('Пользователь удалён'),
+    'agent_release.register': t('Релиз агента зарегистрирован'),
+    'agent_release.scan': t('Сканирование релизов'),
+    'agent_rollout.start': t('Rollout запущен'),
+    'agent_rollout.pause': t('Rollout приостановлен'),
+    'agent_rollout.resume': t('Rollout возобновлён'),
+    'agent_rollout.rollback': t('Откат rollout'),
+    'agent_rollout.auto_paused': t('Rollout приостановлен автоматически'),
+    'agent_rollout.completed': t('Rollout завершён'),
   }
   return labels[action] ?? action
 }
 
-function detailsText(details: Record<string, unknown> | null): string {
+function objectTypeLabel(type: string, t: TFunction): string {
+  const labels: Record<string, string> = {
+    ca: t('CA'),
+    network: t('Сеть'),
+    group: t('Группа'),
+    peer: 'Peer',
+    setup_key: 'Setup key',
+    policy: t('Политика'),
+    resource: t('Ресурс'),
+    resource_group: t('Группа ресурсов'),
+    route: 'Exit node',
+    dns_record: t('DNS-запись'),
+    settings: t('Настройки'),
+    user: t('Пользователь'),
+    invitation: t('Приглашение'),
+    api_token: t('API-токен'),
+    agent_release: t('Релиз агента'),
+    agent_rollout: 'Rollout',
+    backup: t('Бэкап'),
+  }
+  return labels[type] ?? type
+}
+
+function objectName(event: AuditEvent): string | null {
+  const details = event.details ?? {}
+  const name = details.username ?? details.name ?? details.release_version
+  return typeof name === 'string' && name.trim() ? name : null
+}
+
+function fieldName(value: string, t: TFunction): string {
+  const labels: Record<string, string> = {
+    name: t('Имя'),
+    dns_name: 'DNS',
+    group_ids: t('Группы'),
+    is_lighthouse: 'Lighthouse',
+    is_relay: 'Relay',
+    lighthouse_endpoint: 'Lighthouse endpoint',
+    enabled: t('Включена'),
+    description: t('Описание'),
+    target: t('Назначение'),
+    ports: t('Порты'),
+    proto: t('Протокол'),
+  }
+  return labels[value] ?? value
+}
+
+function formatDetailValue(key: string, value: unknown, t: TFunction): string {
+  if (key === 'fields' && Array.isArray(value)) {
+    return value.map((item) => fieldName(String(item), t)).join(', ')
+  }
+  if (Array.isArray(value)) return value.map((item) => String(item)).join(', ')
+  if (value && typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+function detailsText(details: Record<string, unknown> | null, t: TFunction): string {
   if (!details) return '—'
-  return Object.entries(details)
-    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
-    .join(' · ')
+  const labels: Record<string, string> = {
+    name: t('Имя'),
+    username: t('Логин'),
+    ip: 'IP',
+    hostname: 'Hostname',
+    fields: t('Поля'),
+    files: t('Файлы'),
+    deleted: t('Удалено'),
+    releases: t('Релизов'),
+    errors: t('Ошибок'),
+    format_version: t('Формат'),
+    imported: t('Импортировано'),
+    release_version: t('Версия релиза'),
+    network_id: t('Сеть'),
+    group_id: t('Группа'),
+    canary_percent: t('Canary, %'),
+    targets: t('Цели'),
+    peer: 'Peer',
+    error: t('Ошибка'),
+    from_version: t('С версии'),
+    to_version: t('На версию'),
+    new_rollout_id: t('Новый rollout'),
+    expires_at: t('Действует до'),
+    role: t('Роль'),
+    source: t('Источник'),
+  }
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(details)) {
+    if (value === null || value === undefined || value === '') continue
+    if (key === 'to_version' && details.from_version === undefined) continue
+    parts.push(`${labels[key] ?? key}: ${formatDetailValue(key, value, t)}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : '—'
+}
+
+function formatAuditDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${String(date.getFullYear()).slice(-2)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 export default function AuditPage() {
@@ -61,25 +177,38 @@ export default function AuditPage() {
   const { networks } = useOutletContext<LayoutContext>()
   const [networkFilter, setNetworkFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [changesOnly, setChangesOnly] = useState(false)
+  const [limit, setLimit] = useState(100)
   const { data, error, loading, reload } = useAsync(
     () =>
       api.listAuditEvents({
         networkId: networkFilter ? Number(networkFilter) : null,
-        limit: 200,
+        limit,
       }),
-    [networkFilter],
+    [networkFilter, limit],
   )
 
-  const events: AuditEvent[] = (data?.items ?? []).filter((event) => {
+  const rawEvents: AuditEvent[] = data?.items ?? []
+  const events = rawEvents.filter((event) => {
+    if (changesOnly && (event.action === 'auth.login' || event.action === 'auth.step_up')) {
+      return false
+    }
     if (!search) return true
     const q = search.toLowerCase()
-    return (
-      event.action.toLowerCase().includes(q) ||
-      (event.username ?? '').toLowerCase().includes(q) ||
-      event.object_type.toLowerCase().includes(q) ||
-      actionLabel(event.action, t).toLowerCase().includes(q)
-    )
+    const haystack = [
+      event.action,
+      actionLabel(event.action, t),
+      event.username ?? '',
+      event.object_type,
+      objectTypeLabel(event.object_type, t),
+      objectName(event),
+      detailsText(event.details, t),
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(q)
   })
+  const hasMore = data ? data.total > rawEvents.length : false
 
   return (
     <div className="page">
@@ -96,10 +225,7 @@ export default function AuditPage() {
 
       <div className="card">
         <div className="filters">
-          <select
-            value={networkFilter}
-            onChange={(e) => setNetworkFilter(e.target.value)}
-          >
+          <select value={networkFilter} onChange={(e) => setNetworkFilter(e.target.value)}>
             <option value="">{t('Все сети')}</option>
             {networks.map((network) => (
               <option key={network.id} value={network.id}>
@@ -112,6 +238,14 @@ export default function AuditPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <label className="checkbox-label filters-checkbox">
+            <input
+              type="checkbox"
+              checked={changesOnly}
+              onChange={(e) => setChangesOnly(e.target.checked)}
+            />
+            {t('Только изменения')}
+          </label>
         </div>
         {loading && !data ? (
           <Loading />
@@ -131,30 +265,54 @@ export default function AuditPage() {
                 </tr>
               </thead>
               <tbody>
-                {events.map((event) => (
-                  <tr key={event.id}>
-                    <td className="small">{formatDate(event.created_at)}</td>
-                    <td>{event.username || 'system'}</td>
-                    <td>
-                      <span title={event.action}>{actionLabel(event.action, t)}</span>
-                    </td>
-                    <td className="small">
-                      {event.object_type}
-                      {event.object_id !== null ? ` #${event.object_id}` : ''}
-                    </td>
-                    <td>
-                      {event.network_id
-                        ? networks.find((n) => n.id === event.network_id)?.name ??
-                          `#${event.network_id}`
-                        : '—'}
-                    </td>
-                    <td className="small">{detailsText(event.details)}</td>
-                  </tr>
-                ))}
+                {events.map((event) => {
+                  const name = objectName(event)
+                  const actor = event.username || t('система')
+                  const detail = detailsText(event.details, t)
+                  return (
+                    <tr key={event.id}>
+                      <td className="small nowrap" title={formatDate(event.created_at)}>
+                        {formatAuditDate(event.created_at)}
+                      </td>
+                      <td className="nowrap">{actor}</td>
+                      <td title={event.action}>
+                        {actionLabel(event.action, t)}
+                        {event.details?.source === 'mcp' ? (
+                          <> <span className="badge">MCP</span></>
+                        ) : null}
+                      </td>
+                      <td className="small">
+                        {objectTypeLabel(event.object_type, t)}
+                        {name ? ` · ${name}` : event.object_id !== null ? ` #${event.object_id}` : ''}
+                      </td>
+                      <td>
+                        {event.network_id
+                          ? networks.find((network) => network.id === event.network_id)?.name ??
+                            `#${event.network_id}`
+                          : '—'}
+                      </td>
+                      <td className="small" title={detail}>
+                        {detail}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         )}
+        {hasMore ? (
+          <div className="form-actions" style={{ marginTop: 12 }}>
+            <button
+              className="btn"
+              type="button"
+              disabled={loading}
+              onClick={() => setLimit((value) => Math.min(value + 100, 500))}
+            >
+              {loading ? t('Загрузка...') : t('Показать ещё')}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

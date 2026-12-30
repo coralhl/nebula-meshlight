@@ -944,6 +944,11 @@ input[type='checkbox'] {
   min-width: 190px;
 }
 
+.filters-checkbox {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* ---------- Modal ---------- */
 
 .modal-backdrop {
