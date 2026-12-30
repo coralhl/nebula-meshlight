@@ -147,8 +147,7 @@ sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 - Peer config: `/etc/nebula/{ca.crt,node.crt,node.key,config.yml}`.
 - Agent config/state: `/var/lib/nebula-agent/{agent.json,applied.json,nebula.log}`.
 - Systemd units: `nebula.service`, `nebula-agent.service`.
-- Control plane user service: `~/.config/systemd/user/nebula-meshlight.service` (old host 10.11.12.16, disabled after migration).
-- Active control plane stack: `10.11.12.14:8300` (Docker Compose stack managed by Dockhand, `/mnt/nvme/appdata/dockhand/stacks/home-docker/nebula-meshlight`); PostgreSQL `10.11.12.14:5433`, database `nebula_meshlight`.
+- Active control plane stack: `10.11.12.14:8300` (Docker Compose stack managed by Dockhand, `/mnt/nvme/appdata/dockhand/stacks/home-docker/nebula-meshlight`); PostgreSQL `10.11.12.14:5433`, database `nebula_meshlight`. The old user unit on 10.11.12.16 was removed.
 - Stack persistent data uses bind mounts: `/mnt/nvme/databases/nebula-meshlight` for PostgreSQL and `/mnt/nvme/appdata/nebula-meshlight/lighthouse/{data,config}` for the lighthouse agent/Nebula config.
 - Stack includes `lighthouse` service (`lh2`, overlay `10.100.0.3`, endpoint `10.11.12.14:4243` UDP → container `4242`). The old lighthouse on `10.11.12.16` (`peer-dev`, `10.100.0.1`) is now an ordinary peer; the old `nebula-db-dev` database on `10.11.12.14` was removed.
 - All agents connect directly to `http://10.11.12.14:8300`; the transitional proxy on 10.11.12.16 was removed.
