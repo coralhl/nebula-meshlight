@@ -239,6 +239,131 @@ curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/peers/$GW_ID/reissue-cert" \
 
 Без политики клиенты не получат маршрут, а gateway не откроет `local_cidr`. Для отдельного адреса используйте `kind: "ip"` и значение вида `192.168.10.25` — в desired state оно станет `192.168.10.25/32`.
 
+### Peer как роутер между двумя локальными сетями (site-to-site)
+
+Сценарий: нужно связать две локальные сети через Nebula без установки агента на каждый хост. Роль роутеров выполняют два Linux-peer'а с агентом NML.
+
+Пример топологии:
+
+- сеть NML `10.100.0.0/16`;
+- `gw-a` — overlay IP `10.100.0.10`, LAN IP `192.168.10.2`, за ним LAN A `192.168.10.0/24`;
+- `gw-b` — overlay IP `10.100.0.20`, LAN IP `192.168.20.2`, за ним LAN B `192.168.20.0/24`.
+
+#### Требования
+
+- `gw-a` и `gw-b` установлены как обычные Linux-peer'ы NML, активны, агент запущен от root с `/dev/net/tun`.
+- На каждом gateway есть прямой интерфейс в своей LAN (адрес из `192.168.10.0/24` / `192.168.20.0/24`).
+- Подсети LAN не пересекаются с overlay-сетью NML и между собой.
+- Если на gateway включён `ufw`/`firewalld`/`iptables`, разрешите forwarding между LAN-интерфейсом и `nebula0`.
+- Агент NML на gateway включает `net.ipv4.ip_forward=1` и таблицу `nftables nebula_gateway`, но **не настраивает** маршруты на физических LAN-роутерах и хостах.
+
+#### Настройка в UI
+
+1. **Groups → Создать группу** `site-gateways`, затем в **Peers → Изменить → Группы** добавьте в неё `gw-a` и `gw-b`. Группа нужна, чтобы firewall на gateway разрешал входящий трафик от сертификатов обоих gateway.
+2. Если сертификаты gateway ещё не перевыпускались после смены групп — **Peers → Сертификат** для `gw-a` и `gw-b` (или `POST /api/v1/networks/{id}/peers/{peer_id}/reissue-cert`). После создания ресурсов UI также перевыпустит сертификат routing peer'а автоматически.
+3. **Resources**:
+   - создать ресурс `lan-a`: тип `CIDR`, значение `192.168.10.0/24`, routing peer `gw-a`;
+   - создать ресурс `lan-b`: тип `CIDR`, значение `192.168.20.0/24`, routing peer `gw-b`.
+4. **Policies** — нужны две направленные политики:
+   - source `site-gateways` → destination `Ресурс` `lan-b` (это позволяет `gw-a` инициировать трафик в LAN B);
+   - source `site-gateways` → destination `Ресурс` `lan-a` (это позволяет `gw-b` инициировать трафик в LAN A).
+   Для первичной проверки: proto `any`, ports `any`. В продакшене лучше сузить до нужных TCP/UDP-портов и отдельной ICMP-политики.
+5. **Маршруты на LAN-хостах/роутерах** (NML их не создаёт):
+   - в LAN A добавьте маршрут до `192.168.20.0/24` через LAN IP `gw-a` — `192.168.10.2`;
+   - в LAN B добавьте маршрут до `192.168.10.0/24` через LAN IP `gw-b` — `192.168.20.2`.
+
+   Если `gw-a`/`gw-b` уже являются шлюзом по умолчанию для своей LAN, отдельные маршруты на хостах не нужны, но обратный маршрут в другой LAN всё равно должен существовать.
+
+Примеры статических маршрутов:
+
+```sh
+# на роутере/хосте LAN A
+ip route add 192.168.20.0/24 via 192.168.10.2
+# на роутере/хосте LAN B
+ip route add 192.168.10.0/24 via 192.168.20.2
+```
+
+```powershell
+# Windows-хост в LAN A (от администратора)
+route -p add 192.168.20.0 mask 255.255.255.0 192.168.10.2
+# Windows-хост в LAN B
+route -p add 192.168.10.0 mask 255.255.255.0 192.168.20.2
+```
+
+#### Через API (кратко)
+
+```bash
+# группы site-gateways и peer'ы уже созданы; ID подставьте свои
+BASE='http://10.11.12.14:8300'
+TOKEN='...'
+NET_ID=1
+SITE_GROUP_ID=10
+GW_A_ID=20
+GW_B_ID=21
+
+# 1. Ресурсы
+LAN_A=$(curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/resources" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"lan-a","kind":"cidr","value":"192.168.10.0/24","via_peer_id":20,"enabled":true}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+
+LAN_B=$(curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/resources" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"lan-b","kind":"cidr","value":"192.168.20.0/24","via_peer_id":21,"enabled":true}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+
+# 2. Две направленные политики
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/policies" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"name\":\"site-to-lan-a\",\"source_group_id\":$SITE_GROUP_ID,\"destination_type\":\"resource\",\"resource_id\":$LAN_A,\"proto\":\"any\",\"ports\":[\"any\"]}"
+
+curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/policies" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"name\":\"site-to-lan-b\",\"source_group_id\":$SITE_GROUP_ID,\"destination_type\":\"resource\",\"resource_id\":$LAN_B,\"proto\":\"any\",\"ports\":[\"any\"]}"
+
+# 3. Перевыпуск сертификатов gateway (UI делает это автоматически)
+for ID in $GW_A_ID $GW_B_ID; do
+  curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/peers/$ID/reissue-cert" \
+    -H "Authorization: Bearer $TOKEN"
+done
+```
+
+#### Что получат gateway
+
+На `gw-a`:
+
+```yaml
+tun:
+  unsafe_routes:
+    - route: 192.168.20.0/24
+      via: 10.100.0.20
+firewall:
+  inbound:
+    - port: any
+      proto: any
+      group: site-gateways
+      local_cidr: 192.168.10.0/24
+  outbound:
+    - port: any
+      proto: any
+      host: gw-b
+```
+
+В OS-state: `gateway: {enabled: true, routes: ["192.168.10.0/24"]}`. На `gw-b` конфигурация зеркальная.
+
+#### Проверка
+
+1. В **Peers** оба gateway `online`, `agent_status=ok`.
+2. В карточке peer → **Конфиг** у `gw-a` видны `unsafe_routes` на `192.168.20.0/24` и inbound-правило с `local_cidr: 192.168.10.0/24`.
+3. В логе агента gateway есть `gateway NAT and forwarding enabled`; на хосте `sysctl net.ipv4.ip_forward` = `1`.
+4. С хоста в LAN A проверьте доступ к хосту в LAN B по IP (ping/curl/ssh). Для ICMP нужна политика с proto `icmp` или `any`.
+
+#### Ограничения и важные детали
+
+- Firewall Nebula на gateway разрешает трафик по группе сертификата peer'а-отправителя: для LAN-to-LAN это `site-gateways`, а не отдельные хосты LAN. Если нужно ограничить хосты внутри LAN, используйте firewall на самом gateway/LAN-роутере.
+- NAT агента NML маскирует трафик **из overlay в LAN**. Для трафика между LAN исходный IP хоста сохраняется, поэтому обратный маршрут на другой стороне обязателен. Если добавить обратные маршруты нельзя, настройте NAT вручную на gateway.
+- Windows-агент пока не применяет OS-настройки forwarding/NAT, поэтому gateway для site-to-site должен быть на Linux.
+- Мобильные/офисные Nebula-клиенты (peer'ы вне LAN) не получат доступ к LAN автоматически: для них нужна дополнительная политика `source_group → ресурс lan-a/lan-b`.
+- NML не настраивает маршруты на физических LAN-роутерах и не поддерживает domain/wildcard-ресурсы; используйте CIDR/IP-ресурсы и обычные статические маршруты.
+
 ## 8. Политики
 
 `/policies` — направленные разрешающие правила (default deny у Nebula).
@@ -414,6 +539,14 @@ curl -sS -X POST "$BASE/api/v1/networks/$NET_ID/peers/20/reissue-cert" \
 3. Policies → создать политику: source — нужная группа, destination — `Ресурс` или `Группа ресурсов`, proto/ports.
 4. UI сам перевыпустит сертификат gateway; клиенты получат маршрут после применения состояния.
 5. Проверить доступ с клиента; без политики трафик блокируется.
+
+### Связать две локальные сети через gateway peer'ы
+
+1. Добавить оба gateway в группу `site-gateways` и при необходимости перевыпустить им сертификаты.
+2. Создать два ресурса: LAN A через `gw-a`, LAN B через `gw-b`.
+3. Создать две политики `site-gateways → ресурс LAN A` и `site-gateways → ресурс LAN B`.
+4. Добавить на LAN-роутерах/хостах статические маршруты на чужую подсеть через LAN IP соответствующего gateway.
+5. Проверить доступ с хоста LAN A к хосту LAN B. Подробно — в разделе 7, «Peer как роутер между двумя локальными сетями».
 
 ### Настроить DNS-алиас
 

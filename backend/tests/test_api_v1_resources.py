@@ -525,3 +525,114 @@ def test_resource_policy_compiles_firewall_and_routes(
         assert reissue.json()["cert_fingerprint"] == FAKE_CRT_FP
     finally:
         monkeypatch.undo()
+
+
+def test_site_to_site_gateway_peers_route_between_lans(
+    client, user_headers, session_factory
+):
+    headers = user_headers["admin"]
+    network_id = _create_base(client, headers, session_factory)
+    gateways_group = _create_group(client, headers, network_id, "site-gateways")
+    gw_a = _create_peer(
+        session_factory,
+        network_id,
+        "gw-a",
+        "10.50.0.2",
+        group_ids=[gateways_group],
+    )
+    gw_b = _create_peer(
+        session_factory,
+        network_id,
+        "gw-b",
+        "10.50.0.3",
+        group_ids=[gateways_group],
+    )
+    lan_a = _create_resource(
+        client,
+        headers,
+        network_id,
+        gw_a,
+        name="lan-a",
+        value="192.168.10.0/24",
+    )
+    lan_b = _create_resource(
+        client,
+        headers,
+        network_id,
+        gw_b,
+        name="lan-b",
+        value="192.168.20.0/24",
+    )
+    for name, resource_id in (
+        ("gateways-to-lan-a", lan_a["id"]),
+        ("gateways-to-lan-b", lan_b["id"]),
+    ):
+        policy = client.post(
+            f"/api/v1/networks/{network_id}/policies",
+            json={
+                "name": name,
+                "source_group_id": gateways_group,
+                "destination_type": "resource",
+                "resource_id": resource_id,
+                "proto": "any",
+                "ports": ["any"],
+            },
+            headers=headers,
+        )
+        assert policy.status_code == 201, policy.text
+
+    def state_for(peer_id):
+        resp = client.get(
+            f"/api/v1/networks/{network_id}/peers/{peer_id}/config",
+            headers=headers,
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        return body, yaml.safe_load(body["nebula_config"])
+
+    a_state, a_cfg = state_for(gw_a)
+    b_state, b_cfg = state_for(gw_b)
+
+    # Each gateway installs the other LAN through Nebula.
+    assert a_cfg["tun"]["unsafe_routes"] == [
+        {"route": "192.168.20.0/24", "via": "10.50.0.3"}
+    ]
+    assert b_cfg["tun"]["unsafe_routes"] == [
+        {"route": "192.168.10.0/24", "via": "10.50.0.2"}
+    ]
+
+    # Each gateway allows forwarded traffic from the other gateway to its LAN.
+    assert {
+        "port": "any",
+        "proto": "any",
+        "group": "site-gateways",
+        "local_cidr": "192.168.10.0/24",
+    } in a_cfg["firewall"]["inbound"]
+    assert {
+        "port": "any",
+        "proto": "any",
+        "host": "gw-b",
+    } in a_cfg["firewall"]["outbound"]
+    assert {
+        "port": "any",
+        "proto": "any",
+        "group": "site-gateways",
+        "local_cidr": "192.168.20.0/24",
+    } in b_cfg["firewall"]["inbound"]
+    assert {
+        "port": "any",
+        "proto": "any",
+        "host": "gw-a",
+    } in b_cfg["firewall"]["outbound"]
+
+    # Being a routing peer enables Linux forwarding/NAT for its own LAN.
+    assert a_state["os"]["gateway"] == {
+        "enabled": True,
+        "routes": ["192.168.10.0/24"],
+        "overlay_cidr": "10.50.0.0/16",
+    }
+    assert b_state["os"]["gateway"] == {
+        "enabled": True,
+        "routes": ["192.168.20.0/24"],
+        "overlay_cidr": "10.50.0.0/16",
+    }
