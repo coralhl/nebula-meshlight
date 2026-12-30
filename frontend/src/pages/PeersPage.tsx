@@ -199,7 +199,7 @@ export default function PeersPage() {
           <p className="muted">{t('Управляемые хосты в сети {name}', { name: network.name })}</p>
         </div>
         <div className="head-actions">
-          <Link className="btn" to="/setup-keys">
+          <Link className="btn btn-primary" to="/setup-keys">
             {t('Подключить peer')}
           </Link>
           <button className="btn" onClick={() => void reload()}>

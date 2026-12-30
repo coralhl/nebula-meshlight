@@ -684,6 +684,7 @@ tr:last-child td {
   background: linear-gradient(180deg, var(--primary), var(--primary-hover));
   border-color: var(--primary-hover);
   color: var(--on-primary);
+  font-weight: 600;
   box-shadow: 0 2px 6px rgba(14, 159, 142, 0.25);
 }
 
@@ -698,6 +699,14 @@ tr:last-child td {
   color: var(--danger);
   border-color: var(--danger-border);
   background: var(--danger-soft);
+  font-weight: 600;
+}
+
+.btn:focus-visible,
+.btn-sm:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--primary-soft);
 }
 
 .btn-danger:hover {

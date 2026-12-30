@@ -140,7 +140,7 @@ export default function UsersPage() {
           <h1>{t('Пользователи')}</h1>
           <p className="muted">{t('Пользователи control plane и роли доступа')}</p>
         </div>
-        <Link className="btn" to="/invitations">
+        <Link className="btn btn-primary" to="/invitations">
           {t('Пригласить пользователя')}
         </Link>
       </div>
