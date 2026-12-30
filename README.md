@@ -125,4 +125,8 @@ sudo .venv/bin/python backend/tests/e2e/agent_e2e.py
 - Setup keys и токены агентов хранятся в виде хешей; plaintext показывается один раз.
 - В production передавайте конфигурацию и сертификаты агентам только по HTTPS.
 
+## Лицензия
+
+[MIT](LICENSE)
+
 Подробности — в [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) и [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
