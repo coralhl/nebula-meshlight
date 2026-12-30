@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { api } from '../api'
 import type { Group, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
@@ -124,6 +124,13 @@ export default function MapPage() {
   const [showRoutes, setShowRoutes] = useState(true)
   const [showResources, setShowResources] = useState(true)
   const [showDiscovery, setShowDiscovery] = useState(true)
+  const [showPolicyLabels, setShowPolicyLabels] = useState(false)
+  const [selectedEdge, setSelectedEdge] = useState<{
+    id: string
+    from: string
+    to: string
+    labels: string[]
+  } | null>(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [overrides, setOverrides] = useState<Record<number, Point>>({})
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -134,6 +141,7 @@ export default function MapPage() {
     setView({ x: 0, y: 0, k: 1 })
     setOverrides({})
     setSelectedId(null)
+    setSelectedEdge(null)
   }, [network?.id])
 
   const map = useMemo(() => {
@@ -310,6 +318,7 @@ export default function MapPage() {
   const resetView = () => {
     setView({ x: 0, y: 0, k: 1 })
     setOverrides({})
+    setSelectedEdge(null)
   }
 
   function startNodeDrag(peerId: number, e: ReactPointerEvent<SVGGElement>) {
@@ -398,6 +407,7 @@ export default function MapPage() {
     }
     if (drag.kind === 'pan') {
       setSelectedId(null)
+      setSelectedEdge(null)
     } else if (drag.nodeId !== undefined) {
       setSelectedId(drag.nodeId)
     }
@@ -408,6 +418,7 @@ export default function MapPage() {
       suppressClickRef.current = false
       return
     }
+    setSelectedEdge(null)
     setSelectedId(peerId)
   }
 
@@ -416,8 +427,8 @@ export default function MapPage() {
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
   const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
-  const totalEdgeLabels = (map?.policyEdges.size ?? 0) + (map?.resourcePolicyEdges.size ?? 0)
-  const showEdgeLabels = totalEdgeLabels <= 16
+  const showEdgeLabels = showPolicyLabels && view.k >= 0.6
+  const showEdgeCounts = !showEdgeLabels && view.k >= 0.55
 
   const edgeState = (a: number, b: number) => {
     if (selectedId === null) return ''
@@ -429,11 +440,7 @@ export default function MapPage() {
       <div className="page-head">
         <div>
           <h1>{t('Карта сети')}</h1>
-          <p className="muted">
-            {t(
-              "Peer'ы, lighthouse, политики, ресурсы и маршруты. Перетаскивайте узлы, масштабируйте колесом, нажмите на peer, чтобы открыть карточку.",
-            )}
-          </p>
+          <p className="muted">{t('Узлы, политики и маршруты. Клик по узлу открывает карточку.')}</p>
         </div>
         <div className="head-actions">
           <button className="btn" onClick={() => void reload()}>
@@ -451,7 +458,7 @@ export default function MapPage() {
               checked={showDiscovery}
               onChange={(e) => setShowDiscovery(e.target.checked)}
             />
-            Discovery
+            {t('Связи discovery')}
           </label>
           <label className="map-chip-toggle">
             <input
@@ -475,16 +482,24 @@ export default function MapPage() {
               checked={showRoutes}
               onChange={(e) => setShowRoutes(e.target.checked)}
             />
-            Exit nodes
+            {t('Exit-узлы')}
+          </label>
+          <label className="map-chip-toggle">
+            <input
+              type="checkbox"
+              checked={showPolicyLabels}
+              onChange={(e) => setShowPolicyLabels(e.target.checked)}
+            />
+            {t('Подписи политик')}
           </label>
         </div>
         <span className="legend map-legend">
-          <span className="legend-dot dot-peer" /> peer
+          <span className="legend-dot dot-peer" /> {t('peer-узел')}
           <span className="legend-dot dot-lighthouse" /> lighthouse
           <span className="legend-dot dot-relay" /> relay
           <span className="legend-item legend-dash" /> discovery
-          <span className="legend-item legend-policy" /> policy
-          <span className="legend-item legend-route" /> route
+          <span className="legend-item legend-policy" /> {t('политика-связь')}
+          <span className="legend-item legend-route" /> {t('маршрут-связь')}
         </span>
       </div>
 
@@ -503,7 +518,7 @@ export default function MapPage() {
                 <div className="map-summary">
                   <span className="map-stat">
                     <span className="legend-dot dot-online" />{' '}
-                    {t('{online} online из {total} peers', {
+                    {t('{online} онлайн из {total}', {
                       online: onlineCount,
                       total: map.activePeers.length,
                     })}
@@ -517,7 +532,7 @@ export default function MapPage() {
                   </span>
                   <span className="map-stat">
                     <span className="legend-dot dot-route" />{' '}
-                    {t('{resources} ресурсов · {routes} exit', {
+                    {t('{resources} ресурсов · {routes} маршрутов', {
                       resources: data.resources.length,
                       routes: data.routes.length,
                     })}
@@ -611,19 +626,29 @@ export default function MapPage() {
                           if (!from || !to) return null
                           const start = rectEdge(from, to, NODE_W / 2 + 4, NODE_H / 2 + 4)
                           const end = rectEdge(to, from, NODE_W / 2 + 9, NODE_H / 2 + 9)
-                          // Same bend sign for both directions keeps opposing edges on
-                          // opposite sides of the line instead of merging into one arc.
                           const hasReverse = map.policyEdges.has(`${edge.to.id}->${edge.from.id}`)
                           const bend = 46
-                          // Place labels near each edge's source so bidirectional labels do not overlap.
                           const path = curvePath(start, end, bend, hasReverse ? 0.32 : 0.5)
                           const state = edgeState(edge.from.id, edge.to.id)
+                          const edgeId = `pol-${edge.from.id}-${edge.to.id}`
+                          const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
+                            event.stopPropagation()
+                            setSelectedId(null)
+                            setSelectedEdge({
+                              id: edgeId,
+                              from: edge.from.name,
+                              to: edge.to.name,
+                              labels: edge.labels,
+                            })
+                          }
+                          const countWidth = edge.labels.length > 9 ? 28 : 22
                           return (
-                            <g key={`pol-${edge.from.id}-${edge.to.id}`}>
+                            <g key={edgeId}>
                               <path
                                 d={path.d}
-                                className={`edge-policy${state}`}
+                                className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
                                 markerEnd="url(#arrow-policy)"
+                                onClick={selectEdge}
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
@@ -652,7 +677,26 @@ export default function MapPage() {
                                       </g>
                                     )
                                   })
-                                : null}
+                                : showEdgeCounts ? (
+                                    <g
+                                      transform={`translate(${path.lx},${path.ly})`}
+                                      className="map-edge-count-group"
+                                      onClick={selectEdge}
+                                    >
+                                      <rect
+                                        x={-countWidth / 2}
+                                        y={-10}
+                                        width={countWidth}
+                                        height={20}
+                                        rx={10}
+                                        className="map-edge-count-bg"
+                                      />
+                                      <text y={3.5} textAnchor="middle" className="map-edge-count-text">
+                                        {edge.labels.length}
+                                      </text>
+                                      <title>{edge.labels.join('\n')}</title>
+                                    </g>
+                                  ) : null}
                             </g>
                           )
                         })
@@ -669,12 +713,25 @@ export default function MapPage() {
                           const bend = 30
                           const path = curvePath(start, end, bend)
                           const state = edgeState(edge.from.id, edge.to.via_peer_id)
+                          const edgeId = `respol-${edge.from.id}-${edge.to.id}`
+                          const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
+                            event.stopPropagation()
+                            setSelectedId(null)
+                            setSelectedEdge({
+                              id: edgeId,
+                              from: edge.from.name,
+                              to: edge.to.name,
+                              labels: edge.labels,
+                            })
+                          }
+                          const countWidth = edge.labels.length > 9 ? 28 : 22
                           return (
-                            <g key={`respol-${edge.from.id}-${edge.to.id}`}>
+                            <g key={edgeId}>
                               <path
                                 d={path.d}
-                                className={`edge-policy${state}`}
+                                className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
                                 markerEnd="url(#arrow-policy)"
+                                onClick={selectEdge}
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
@@ -703,7 +760,26 @@ export default function MapPage() {
                                       </g>
                                     )
                                   })
-                                : null}
+                                : showEdgeCounts ? (
+                                    <g
+                                      transform={`translate(${path.lx},${path.ly})`}
+                                      className="map-edge-count-group"
+                                      onClick={selectEdge}
+                                    >
+                                      <rect
+                                        x={-countWidth / 2}
+                                        y={-10}
+                                        width={countWidth}
+                                        height={20}
+                                        rx={10}
+                                        className="map-edge-count-bg"
+                                      />
+                                      <text y={3.5} textAnchor="middle" className="map-edge-count-text">
+                                        {edge.labels.length}
+                                      </text>
+                                      <title>{edge.labels.join('\n')}</title>
+                                    </g>
+                                  ) : null}
                             </g>
                           )
                         })
@@ -903,7 +979,28 @@ export default function MapPage() {
             )}
           </div>
           <aside className="card map-side">
-            {selectedPeer ? (
+            {selectedEdge ? (
+              <>
+                <div className="map-side-head">
+                  <h2>{t('Политики на связи')}</h2>
+                  <button
+                    className="icon-btn"
+                    onClick={() => setSelectedEdge(null)}
+                    aria-label={t('Закрыть')}
+                  >
+                    ×
+                  </button>
+                </div>
+                <p className="muted small map-edge-pair">
+                  {selectedEdge.from} → {selectedEdge.to}
+                </p>
+                <ul className="simple-list">
+                  {selectedEdge.labels.map((label, index) => (
+                    <li key={index}>{label}</li>
+                  ))}
+                </ul>
+              </>
+            ) : selectedPeer ? (
               <>
                 <div className="map-side-head">
                   <h2>{t("Карточка peer'а")}</h2>
@@ -925,14 +1022,19 @@ export default function MapPage() {
               <div className="map-side-empty">
                 <h2>{t("Карточка peer'а")}</h2>
                 <p className="muted">
-                  {t(
-                    'Нажмите на узел на карте или выберите peer из списка, чтобы увидеть его политики, маршруты и статус.',
-                  )}
+                  {t('Выберите peer на карте или в списке.')}
                 </p>
                 <ul className="map-peer-list">
                   {map?.activePeers.map((peer) => (
                     <li key={peer.id}>
-                      <button type="button" className="map-peer-item" onClick={() => setSelectedId(peer.id)}>
+                      <button
+                        type="button"
+                        className="map-peer-item"
+                        onClick={() => {
+                          setSelectedEdge(null)
+                          setSelectedId(peer.id)
+                        }}
+                      >
                         <span
                           className={`map-peer-dot ${peer.presence === 'active' ? 'online' : peer.presence === 'idle' ? 'idle' : 'offline'}`}
                           title={presenceLabel(peer.presence, t)}
@@ -945,9 +1047,7 @@ export default function MapPage() {
                 </ul>
                 <div className="map-side-hint">
                   <p className="muted small">
-                    {t(
-                      'Перетаскивайте узлы мышью, масштабируйте колесом или кнопками, «Сброс» возвращает исходную раскладку.',
-                    )}
+                    {t('Клик по узлу открывает карточку, колесо мыши меняет масштаб.')}
                   </p>
                 </div>
               </div>

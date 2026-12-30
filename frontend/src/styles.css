@@ -2407,3 +2407,39 @@ input[type='checkbox'] {
     grid-template-columns: 1fr;
   }
 }
+
+.edge-policy {
+  cursor: pointer;
+}
+
+.edge-policy.edge-selected {
+  opacity: 1;
+  stroke-width: 3;
+}
+
+.map-edge-count-group {
+  cursor: pointer;
+}
+
+.map-edge-count-bg {
+  fill: #2563eb;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+[data-theme='dark'] .map-edge-count-bg {
+  fill: #3b82f6;
+}
+
+.map-edge-count-text {
+  fill: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: middle;
+  user-select: none;
+  pointer-events: none;
+}
+
+.map-edge-pair {
+  margin: 0 0 10px;
+}
