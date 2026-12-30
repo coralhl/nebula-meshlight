@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -84,8 +85,11 @@ func New(cfg *config.AgentConfig, version string) (*Agent, error) {
 	}
 	dnsManager := dns.NewManager()
 	dnsManager.Log = logger
-	osApplier := osconfig.NewRoot(nebulactl.ExecRunner{}, cfg.OSRoot)
-	osApplier.Log = logger
+	var osApplier *osconfig.Applier
+	if runtime.GOOS != "windows" {
+		osApplier = osconfig.NewRoot(nebulactl.ExecRunner{}, cfg.OSRoot)
+		osApplier.Log = logger
+	}
 	return &Agent{
 		Cfg:           cfg,
 		Client:        api.New(cfg.ManagementURL, 20*time.Second),

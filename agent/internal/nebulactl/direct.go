@@ -2,13 +2,13 @@ package nebulactl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -47,13 +47,6 @@ func (d *Direct) readPID() int {
 	return pid
 }
 
-func processAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
-}
-
 // IsActive reports whether the direct nebula process is alive.
 func (d *Direct) IsActive(ctx context.Context) (bool, error) {
 	return processAlive(d.readPID()), nil
@@ -77,7 +70,7 @@ func (d *Direct) Start(ctx context.Context) error {
 	cmd := exec.Command(d.NebulaBin, "-config", d.ConfigPath)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	configureCommand(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
 		return err
@@ -98,33 +91,35 @@ func (d *Direct) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop sends SIGTERM, then SIGKILL after a timeout.
+// Stop terminates the direct nebula process, escalating after a timeout.
 func (d *Direct) Stop(ctx context.Context) error {
 	pid := d.readPID()
 	if pid == 0 {
 		return nil
 	}
-	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil && err != syscall.ESRCH {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-	}
+	terminateProcess(pid)
 	deadline := time.Now().Add(5 * time.Second)
 	for processAlive(pid) && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if processAlive(pid) {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		killProcess(pid)
 	}
 	_ = os.Remove(d.pidFile())
 	return nil
 }
 
-// Reload sends SIGHUP to the direct nebula process.
+// Reload sends SIGHUP to the direct nebula process; Windows restarts it.
 func (d *Direct) Reload(ctx context.Context) error {
 	pid := d.readPID()
 	if !processAlive(pid) {
 		return fmt.Errorf("nebula process is not running")
 	}
-	return syscall.Kill(pid, syscall.SIGHUP)
+	err := reloadProcess(pid)
+	if errors.Is(err, errReloadUnsupported) {
+		return d.Restart(ctx)
+	}
+	return err
 }
 
 // Restart restarts the direct nebula process.

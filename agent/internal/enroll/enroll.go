@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -59,7 +60,7 @@ func applyDefaults(opts *Options) error {
 		opts.ServiceName = config.DefaultService
 	}
 	if opts.ServiceMode == "" {
-		opts.ServiceMode = "systemd"
+		opts.ServiceMode = config.DefaultServiceMode()
 	}
 	if opts.ServiceMode != "systemd" && opts.ServiceMode != "direct" {
 		return fmt.Errorf("unknown service mode %q", opts.ServiceMode)
@@ -126,7 +127,7 @@ func Run(ctx context.Context, opts Options) (*api.EnrollResponse, *config.AgentC
 		Name:         opts.Name,
 		Hostname:     opts.Hostname,
 		PublicKey:    strings.TrimSpace(string(pub)),
-		OS:           "linux",
+		OS:           runtime.GOOS,
 		AgentVersion: opts.Version,
 	})
 	if err != nil {

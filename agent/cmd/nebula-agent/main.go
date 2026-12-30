@@ -16,7 +16,7 @@ import (
 	"nebula-meshlight/agent/internal/selfupdate"
 )
 
-var version = "0.4.1"
+var version = "0.5.0"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
@@ -69,7 +69,7 @@ func runEnroll(args []string) error {
 	nebulaBin := fs.String("nebula-bin", config.DefaultNebulaBin, "path to nebula binary")
 	nebulaCertBin := fs.String("nebula-cert-bin", config.DefaultCertBin, "path to nebula-cert binary")
 	serviceName := fs.String("service-name", config.DefaultService, "systemd unit for nebula")
-	serviceMode := fs.String("service-mode", "systemd", "service manager: systemd or direct")
+	serviceMode := fs.String("service-mode", config.DefaultServiceMode(), "service manager: systemd or direct")
 	osRoot := fs.String("os-root", "", "optional filesystem root for OS config files (tests)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -125,6 +125,7 @@ func runAgent(args []string) error {
 	logLevel := fs.String("log-level", "", "log level: debug, info, warn, error")
 	logMaxSize := fs.Int("log-max-size-mb", 0, "max log file size in MB before rotation")
 	logMaxFiles := fs.Int("log-max-files", 0, "number of rotated log files to keep")
+	serviceMode := fs.String("service-mode", "", "override service manager: systemd or direct")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -147,8 +148,20 @@ func runAgent(args []string) error {
 	if *logMaxFiles > 0 {
 		cfg.LogMaxFiles = *logMaxFiles
 	}
+	if *serviceMode != "" {
+		if *serviceMode != "systemd" && *serviceMode != "direct" {
+			return fmt.Errorf("unknown service mode %q", *serviceMode)
+		}
+		cfg.ServiceMode = *serviceMode
+	}
 	a, err := agent.New(cfg, version)
 	if err != nil {
+		return err
+	}
+	if handled, err := runAsServiceIfNeeded(a.Run); handled {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
 		return err
 	}
 	ctx, stop := signal.NotifyContext(

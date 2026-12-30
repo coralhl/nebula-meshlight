@@ -163,7 +163,7 @@ class EnrollRequest(SchemaModel):
     name: str = Field(min_length=1, max_length=63)
     hostname: str = Field(min_length=1, max_length=253)
     public_key: str = Field(min_length=1, max_length=1024)
-    os: Literal["linux"]
+    os: Literal["linux", "windows"]
     agent_version: str = Field(min_length=1, max_length=64)
 
     @field_validator("setup_key")

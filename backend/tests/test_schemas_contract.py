@@ -240,10 +240,13 @@ def test_agent_enroll_validation():
     enroll = EnrollRequest(**_enroll_payload())
     assert enroll.os == "linux"
 
+    windows = EnrollRequest(**_enroll_payload(os="windows"))
+    assert windows.os == "windows"
+
     with pytest.raises(ValidationError):
         EnrollRequest(**_enroll_payload(setup_key="bad"))
     with pytest.raises(ValidationError):
-        EnrollRequest(**_enroll_payload(os="windows"))
+        EnrollRequest(**_enroll_payload(os="darwin"))
     with pytest.raises(ValidationError):
         EnrollRequest(**_enroll_payload(extra=1))
 

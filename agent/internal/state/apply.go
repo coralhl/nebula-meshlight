@@ -139,7 +139,7 @@ func (a *Applier) Apply(ctx context.Context, st *api.State) error {
 }
 
 func rewritePaths(configYAML, configDir string) string {
-	dir := strings.TrimRight(configDir, "/")
+	dir := strings.TrimRight(filepath.ToSlash(configDir), "/")
 	return strings.ReplaceAll(configYAML, "/etc/nebula/", dir+"/")
 }
 

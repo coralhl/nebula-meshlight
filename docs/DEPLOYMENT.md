@@ -17,6 +17,32 @@
 - Peer-хосты: Linux, root, `/dev/net/tun`, доступ к control plane по HTTPS/HTTP и UDP 4242 для lighthouse.
 - Для LXC peer'ов TUN нужно пробросить с хоста (см. раздел 6).
 
+### 2.1. Агенты: Docker и Windows
+
+**Linux-контейнер:**
+
+```sh
+cd deploy/agent
+docker compose run --rm nebula-agent enroll \
+  --management https://control.example.com:8300 \
+  --setup-key nbsk_... --name peer-name --service-mode direct
+docker compose up -d
+```
+
+Образ `coralhl/nebula-agent` (linux/amd64, linux/arm64) содержит `nebula-agent`, `nebula` и `nebula-cert`. Используется `network_mode: host`, `/dev/net/tun`, `NET_ADMIN`, `NET_RAW`, bind-каталоги `data` и `config`. Для lighthouse пробросьте UDP 4242.
+
+**Windows:**
+
+Скачайте `nebula-meshlight-agent-windows-amd64.zip` из GitHub Release и распакуйте. В PowerShell от администратора:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 `
+  -Management https://control.example.com:8300 `
+  -SetupKey nbsk_... -Name laptop-1
+```
+
+Скрипт устанавливает бинарники и `wintun.dll`, выполняет enroll и создаёт службу `NebulaMeshlightAgent`. На Windows не применяются Linux-настройки ОС (DNS/resolver, NAT gateway/exit node, policy routing); `nebula-agent update` не поддерживается — обновляйте повторным запуском `install.ps1`. Подробнее: `agent/README.md`.
+
 ## 3. Переменные окружения
 
 Файл `.env` в корне проекта (не коммитить, права `600`). Пример: `.env.example`.

@@ -1,0 +1,21 @@
+# Content containerized peer agent.
+# 1. Create a setup key in the NML UI (Setup keys -> Create).
+# 2. Enroll once (state and Nebula config are stored in bind mounts):
+#    docker compose -f compose.yaml run --rm nebula-agent enroll \
+#      --management https://control.example.com:8300 \
+#      --setup-key nbsk_... --name peer-name --service-mode direct
+# 3. Start:
+#    docker compose -f compose.yaml up -d
+services:
+  nebula-agent:
+    image: coralhl/nebula-agent:latest
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./data:/var/lib/nebula-agent
+      - ./config:/etc/nebula

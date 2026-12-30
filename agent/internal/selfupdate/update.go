@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -19,6 +20,11 @@ import (
 
 // Run downloads and installs the latest agent binary from the control plane.
 func Run(ctx context.Context, cfg *config.AgentConfig, currentVersion string, force bool) error {
+	if runtime.GOOS == "windows" {
+		return fmt.Errorf(
+			"self-update is not supported on Windows yet; install a new package with install.ps1",
+		)
+	}
 	client := api.New(cfg.ManagementURL, 30*time.Second)
 	info, err := client.GetUpdateInfo(ctx, cfg.Token)
 	if err != nil {

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: write
 
+env:
+  NEBULA_VERSION: 1.12.0
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -18,8 +21,13 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
+            ext: ''
           - goos: linux
             goarch: arm64
+            ext: ''
+          - goos: windows
+            goarch: amd64
+            ext: '.exe'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +37,13 @@ jobs:
         with:
           go-version: '1.24.x'
           cache-dependency-path: agent/go.mod
+
+      - name: Test
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: |
+          cd agent
+          go test ./...
+          go vet ./...
 
       - name: Build
         env:
@@ -42,14 +57,14 @@ jobs:
           cd agent
           CGO_ENABLED=0 go build -trimpath \
             -ldflags="-s -w -X main.version=${VERSION}" \
-            -o "../dist/nebula-agent-${GOOS}-${GOARCH}" ./cmd/nebula-agent
-          chmod +x "../dist/nebula-agent-${GOOS}-${GOARCH}"
+            -o "../dist/nebula-agent-${GOOS}-${GOARCH}${{ matrix.ext }}" ./cmd/nebula-agent
+          chmod +x "../dist/nebula-agent-${GOOS}-${GOARCH}${{ matrix.ext }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: nebula-agent-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/nebula-agent-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/nebula-agent-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
 
   publish:
     needs: release
@@ -64,10 +79,34 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Build Windows package
+        run: |
+          set -eu
+          curl -fsSL -o /tmp/nebula-windows.zip \
+            "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-windows-amd64.zip"
+          rm -rf /tmp/nebula-win /tmp/windows-package
+          mkdir -p /tmp/nebula-win /tmp/windows-package
+          unzip -q /tmp/nebula-windows.zip -d /tmp/nebula-win
+          cp dist/nebula-agent-windows-amd64.exe /tmp/windows-package/nebula-agent.exe
+          cp /tmp/nebula-win/nebula.exe /tmp/windows-package/
+          cp /tmp/nebula-win/nebula-cert.exe /tmp/windows-package/
+          cp /tmp/nebula-win/dist/windows/wintun/bin/amd64/wintun.dll /tmp/windows-package/
+          cp agent/windows/install.ps1 /tmp/windows-package/
+          cp agent/windows/uninstall.ps1 /tmp/windows-package/
+          python3 - <<'PY'
+          import pathlib, zipfile
+          root = pathlib.Path('/tmp/windows-package')
+          out = pathlib.Path('dist/nebula-meshlight-agent-windows-amd64.zip')
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+              for item in sorted(root.iterdir()):
+                  archive.write(item, item.name)
+          PY
+          unzip -l dist/nebula-meshlight-agent-windows-amd64.zip
+
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum nebula-agent-* > sha256sums.txt
+          sha256sum nebula-agent-* nebula-meshlight-agent-windows-amd64.zip > sha256sums.txt
           cat sha256sums.txt
 
       - name: Create GitHub Release
@@ -78,5 +117,7 @@ jobs:
           files: |
             dist/nebula-agent-linux-amd64
             dist/nebula-agent-linux-arm64
+            dist/nebula-agent-windows-amd64.exe
+            dist/nebula-meshlight-agent-windows-amd64.zip
             dist/sha256sums.txt
           fail_on_unmatched_files: true

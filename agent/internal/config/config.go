@@ -4,16 +4,24 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// Default paths and binary names used by the agent.
-const (
-	DefaultDataDir   = "/var/lib/nebula-agent"
-	DefaultConfigDir = "/etc/nebula"
-	DefaultNebulaBin = "nebula"
-	DefaultCertBin   = "nebula-cert"
-	DefaultService   = "nebula"
-)
+// DefaultServiceMode returns the default Nebula service manager for this OS.
+func DefaultServiceMode() string {
+	if runtime.GOOS == "windows" {
+		return "direct"
+	}
+	return "systemd"
+}
+
+// DefaultLogTarget returns the default log destination for this OS.
+func DefaultLogTarget() string {
+	if runtime.GOOS == "windows" {
+		return "file"
+	}
+	return "journald"
+}
 
 // AgentConfig is persisted in <data_dir>/agent.json with mode 0600.
 type AgentConfig struct {
@@ -88,10 +96,10 @@ func Load(dataDir string) (*AgentConfig, error) {
 		cfg.ServiceName = DefaultService
 	}
 	if cfg.ServiceMode == "" {
-		cfg.ServiceMode = "systemd"
+		cfg.ServiceMode = DefaultServiceMode()
 	}
 	if cfg.LogTarget == "" {
-		cfg.LogTarget = "journald"
+		cfg.LogTarget = DefaultLogTarget()
 	}
 	if cfg.LogFile == "" {
 		cfg.LogFile = filepath.Join(cfg.DataDir, "agent.log")
