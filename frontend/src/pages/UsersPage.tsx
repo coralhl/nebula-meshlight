@@ -76,7 +76,11 @@ function UserRow({
         <strong>{user.username}</strong>
       </td>
       <td>
-        <select value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+        <select
+          aria-label={t('Роль')}
+          value={role}
+          onChange={(e) => setRole(e.target.value as UserRole)}
+        >
           {ROLES.map((item) => (
             <option key={item} value={item}>
               {roleLabel(item, t)}
