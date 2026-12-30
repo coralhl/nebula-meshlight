@@ -1,9 +1,8 @@
 import { useOutletContext } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api } from '../api'
-import { ErrorBox, Loading, NoNetwork, presenceLabel } from '../components/ui'
+import { ErrorBox, Loading, NoNetwork, presenceLabel, useAsync } from '../components/ui'
 import type { LayoutContext } from '../layout'
-import { useAsync } from '../components/ui'
 
 export default function OverviewPage() {
   const { t } = useI18n()
@@ -15,6 +14,11 @@ export default function OverviewPage() {
 
   if (!network) return <NoNetwork />
 
+  const onlineLighthouses = status?.lighthouses.filter((lighthouse) => lighthouse.online).length ?? 0
+  const onlineRelays = status?.relays.filter((relay) => relay.online).length ?? 0
+  const presenceOrder = ['active', 'idle', 'offline', 're-enroll'] as const
+  const osEntries = Object.entries(status?.peers.by_os ?? {})
+
   return (
     <div className="page">
       <div className="page-head">
@@ -22,6 +26,14 @@ export default function OverviewPage() {
           <h1>{network.name}</h1>
           <p className="muted">
             {network.cidr} · DNS: {network.dns_domain || t('не задан')}
+            {status ? (
+              <span
+                className="overview-state-version"
+                title={t('Версия состояния')}
+              >
+                {' '}· v{status.state_version}
+              </span>
+            ) : null}
           </p>
         </div>
         <button className="btn" onClick={() => void reload()}>
@@ -33,83 +45,122 @@ export default function OverviewPage() {
         <Loading />
       ) : status ? (
         <>
-          <div className="stat-grid">
-            <div className="stat-card">
-              <div className="stat-value">{status.peers.online}</div>
-              <div className="stat-label">Peers online</div>
-              <div className="muted small">
-                {t('всего {total}, offline {offline}', {
+          <div className="overview-pulse" aria-label={t('Состояние сети')}>
+            <div className="pulse-cell">
+              <span className="pulse-label">{t('Peer-хосты онлайн')}</span>
+              <span className="pulse-value">{status.peers.online}</span>
+              <span className="pulse-detail">
+                {t('всего {total}, офлайн {offline}', {
                   total: status.peers.total,
                   offline: status.peers.offline,
                 })}
-              </div>
-              <div className="muted small">
-                {(['active', 'idle', 'offline', 're-enroll'] as const)
-                  .map((p) => `${presenceLabel(p, t)}: ${status.peers.by_presence[p] ?? 0}`)
-                  .join(' · ')}
-              </div>
-              <div className="muted small">
-                {t('ОС:')}{' '}
-                {Object.entries(status.peers.by_os ?? {})
-                  .map(([os, count]) => `${os}: ${count}`)
-                  .join(' · ') || '—'}
-              </div>
+              </span>
             </div>
-            <div className="stat-card">
-              <div className="stat-value">{status.lighthouses.length}</div>
-              <div className="stat-label">Lighthouses</div>
-              <div className="muted small">
-                {status.lighthouses.filter((l) => l.online).length} online
-              </div>
+            <div className="pulse-cell">
+              <span className="pulse-label">{t('Lighthouse-узлы')}</span>
+              <span className="pulse-value">{status.lighthouses.length}</span>
+              <span className="pulse-detail">
+                {status.lighthouses.length > 0
+                  ? t('{online} из {total} онлайн', {
+                      online: onlineLighthouses,
+                      total: status.lighthouses.length,
+                    })
+                  : t('Lighthouse не назначен.')}
+              </span>
             </div>
-            <div className="stat-card">
-              <div className="stat-value">{status.relays.length}</div>
-              <div className="stat-label">Relays</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{status.state_version}</div>
-              <div className="stat-label">State version</div>
+            <div className="pulse-cell">
+              <span className="pulse-label">{t('Relay-узлы')}</span>
+              <span className="pulse-value">{status.relays.length}</span>
+              <span className="pulse-detail">
+                {status.relays.length > 0
+                  ? t('{online} из {total} онлайн', {
+                      online: onlineRelays,
+                      total: status.relays.length,
+                    })
+                  : t('Relay не назначен.')}
+              </span>
             </div>
           </div>
 
-          <div className="card">
-            <h2>Lighthouses</h2>
-            {status.lighthouses.length === 0 ? (
-              <p className="muted">{t('Lighthouse не назначен.')}</p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Peer</th>
-                    <th>Endpoint</th>
-                    <th>{t('Статус')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {status.lighthouses.map((lh) => (
-                    <tr key={lh.peer_id}>
-                      <td>{lh.name}</td>
-                      <td className="mono">{lh.endpoint}</td>
-                      <td>
-                        <span className={lh.online ? 'badge badge-ok' : 'badge badge-off'}>
-                          {presenceLabel(lh.presence, t)}
+          <div className="overview-layout">
+            <div className="card">
+              <h2>{t('Состав парка')}</h2>
+              <div className="fleet-grid">
+                <div>
+                  <h3>{t('Доступность')}</h3>
+                  <div className="fleet-list">
+                    {presenceOrder.map((presence) => (
+                      <div className="fleet-row" key={presence}>
+                        <span className="fleet-row-label">
+                          <span className={`fleet-dot presence-${presence}`} />
+                          {presenceLabel(presence, t)}
                         </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                        <strong>{status.peers.by_presence[presence] ?? 0}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3>{t('Операционные системы')}</h3>
+                  <div className="fleet-list">
+                    {osEntries.length > 0 ? (
+                      osEntries.map(([os, count]) => (
+                        <div className="fleet-row" key={os}>
+                          <span className="fleet-row-label">{os}</span>
+                          <strong>{count}</strong>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="muted small">{t('нет данных')}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
 
-          <div className="card">
-            <h2>DNS</h2>
-            <p>
-              {t('Домен:')} <strong>{status.dns.domain || t('не задан')}</strong>
-            </p>
-            <p>
-              {t('Серверы:')} <span className="mono">{status.dns.servers.join(', ') || '—'}</span>
-            </p>
+            <div className="overview-side">
+              <div className="card">
+                <h2>{t('Lighthouse-узлы')}</h2>
+                {status.lighthouses.length === 0 ? (
+                  <p className="muted">{t('Lighthouse не назначен.')}</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Peer</th>
+                        <th>{t('Адрес')}</th>
+                        <th>{t('Статус')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {status.lighthouses.map((lighthouse) => (
+                        <tr key={lighthouse.peer_id}>
+                          <td>{lighthouse.name}</td>
+                          <td className="mono small">{lighthouse.endpoint}</td>
+                          <td>
+                            <span className={lighthouse.online ? 'badge badge-ok' : 'badge badge-off'}>
+                              {presenceLabel(lighthouse.presence, t)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div className="card">
+                <h2>DNS</h2>
+                <dl className="kv-grid overview-dns">
+                  <dt>{t('Домен')}</dt>
+                  <dd>
+                    <strong>{status.dns.domain || t('не задан')}</strong>
+                  </dd>
+                  <dt>{t('Серверы')}</dt>
+                  <dd className="mono small">{status.dns.servers.join(', ') || '—'}</dd>
+                </dl>
+              </div>
+            </div>
           </div>
         </>
       ) : null}
