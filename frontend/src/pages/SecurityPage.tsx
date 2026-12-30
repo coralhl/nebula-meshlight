@@ -144,46 +144,46 @@ export default function SecurityPage() {
       <ErrorBox error={actionError || error || tokensError} />
       {notice ? <div className="notice-box">{notice}</div> : null}
 
-      <div className="card">
-        <h2>{t('Двухфакторная аутентификация')}</h2>
+      <div className="card form-stack">
+        <div className="modal-toolbar" style={{ marginBottom: 0, alignItems: 'flex-start' }}>
+          <div>
+            <h2 style={{ margin: 0 }}>{t('Двухфакторная аутентификация')}</h2>
+            <span
+              className={`badge ${data?.totp_enabled ? 'badge-ok' : 'badge-off'}`}
+              style={{ marginTop: 8 }}
+            >
+              {data?.totp_enabled ? t('2FA включена') : t('2FA отключена')}
+            </span>
+          </div>
+          {data?.totp_enabled ? (
+            <button
+              className="btn btn-danger btn-sm"
+              type="button"
+              onClick={() => void onDisable()}
+              disabled={busy}
+            >
+              {t('Отключить 2FA')}
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary btn-sm"
+              type="button"
+              onClick={() => void startSetup()}
+              disabled={busy || Boolean(setup)}
+            >
+              {t('Настроить 2FA')}
+            </button>
+          )}
+        </div>
         {loading && !data ? (
           <Loading />
-        ) : (
-          <>
-            <p>
-              {t('Статус')}:{' '}
-              <span className={`badge ${data?.totp_enabled ? 'badge-ok' : 'badge-off'}`}>
-                {data?.totp_enabled ? t('2FA включена') : t('2FA отключена')}
-              </span>
-            </p>
-            {data?.totp_enabled ? (
-              <>
-                <p className="muted small">
-                  {t('Осталось кодов восстановления: {count}', {
-                    count: data.recovery_codes_remaining,
-                  })}
-                </p>
-                <button
-                  className="btn btn-danger"
-                  type="button"
-                  onClick={() => void onDisable()}
-                  disabled={busy}
-                >
-                  {t('Отключить 2FA')}
-                </button>
-              </>
-            ) : (
-              <button
-                className="btn btn-primary"
-                type="button"
-                onClick={() => void startSetup()}
-                disabled={busy || Boolean(setup)}
-              >
-                {t('Настроить 2FA')}
-              </button>
-            )}
-          </>
-        )}
+        ) : data?.totp_enabled ? (
+          <p className="muted small" style={{ margin: 0 }}>
+            {t('Осталось кодов восстановления: {count}', {
+              count: data.recovery_codes_remaining,
+            })}
+          </p>
+        ) : null}
 
         {setup ? (
           <div style={{ marginTop: 18 }}>
@@ -243,11 +243,13 @@ export default function SecurityPage() {
         ) : null}
       </div>
 
-      <div className="card" style={{ marginTop: 18 }}>
-        <h2>{t('API-токены')}</h2>
-        <p className="muted small">
-          {t('Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; plaintext показывается один раз.')}
-        </p>
+      <div className="card form-stack">
+        <div>
+          <h2 style={{ marginBottom: 4 }}>{t('API-токены')}</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            {t('Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; токен показывается один раз.')}
+          </p>
+        </div>
         {tokenStatus ? <div className="notice-box">{tokenStatus}</div> : null}
         {createdToken ? (
           <div className="warn-box">
@@ -260,7 +262,7 @@ export default function SecurityPage() {
             </div>
           </div>
         ) : null}
-        <form className="form-grid" onSubmit={onCreateToken} style={{ marginTop: 12 }}>
+        <form className="form-grid" onSubmit={onCreateToken} style={{ justifyContent: 'flex-start' }}>
           <label>
             {t('Название токена')}
             <input
@@ -305,9 +307,11 @@ export default function SecurityPage() {
                 {tokens.map((token) => (
                   <tr key={token.id}>
                     <td>{token.name}</td>
-                    <td className="small">{formatDate(token.created_at)}</td>
-                    <td className="small">{formatDate(token.expires_at)}</td>
-                    <td className="small">{token.last_used_at ? formatDate(token.last_used_at) : '—'}</td>
+                    <td className="small nowrap" title={formatDate(token.created_at)}>{formatDate(token.created_at)}</td>
+                    <td className="small nowrap" title={formatDate(token.expires_at)}>{formatDate(token.expires_at)}</td>
+                    <td className="small nowrap" title={token.last_used_at ? formatDate(token.last_used_at) : undefined}>
+                      {token.last_used_at ? formatDate(token.last_used_at) : '—'}
+                    </td>
                     <td>
                       <span className={`badge ${token.revoked_at ? 'badge-off' : 'badge-ok'}`}>
                         {token.revoked_at ? t('Отозван') : t('Активен')}

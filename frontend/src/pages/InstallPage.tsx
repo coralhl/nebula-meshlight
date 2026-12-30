@@ -27,8 +27,14 @@ function CopyBlock({
     <div className="form-stack">
       <div className="modal-toolbar" style={{ marginBottom: 0 }}>
         <span className="field-label">{label}</span>
-        <button className="btn btn-sm" type="button" onClick={() => void copy()}>
-          {copied ? t('Скопировано') : t('Скопировать')}
+        <button
+          className="icon-btn copy-btn"
+          type="button"
+          title={copied ? t('Скопировано') : t('Скопировать')}
+          aria-label={copied ? t('Скопировано') : t('Скопировать')}
+          onClick={() => void copy()}
+        >
+          {copied ? '✓' : '⧉'}
         </button>
       </div>
       <pre className="code-block">{command}</pre>
@@ -113,14 +119,13 @@ export default function InstallPage() {
 
       <div className="card form-stack">
         <h2>{t('Параметры подключения')}</h2>
-        <p className="muted small">
-          {t('Control plane:')} <span className="mono">{managementUrl}</span>.{' '}
-          {t('Setup key создаётся в разделе')} <Link to="/setup-keys">{t('Setup keys')}</Link>{' '}
-          {t('для сети {name}.', { name: network.name })}
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('Control plane:')} <span className="mono">{managementUrl}</span> ·{' '}
+          <Link to="/setup-keys">{t('Создать setup key')}</Link>
         </p>
         <div className="form-grid">
           <label>
-            Setup key
+            {t('Ключ установки (setup key)')}
             <input
               value={setupKey}
               onChange={(e) => setSetupKey(e.target.value)}
@@ -152,121 +157,124 @@ export default function InstallPage() {
               <option value="systemd">systemd</option>
               <option value="direct">direct</option>
             </select>
+            <span className="field-hint">
+              {t('systemd — обычный Linux-хост, direct — контейнер или тестовый запуск')}
+            </span>
           </label>
         </div>
       </div>
 
       <div className="card form-stack">
         <h2>{t('Установка одной командой')}</h2>
-        <p className="muted">
-          {t(
-            'Скачает бинарники и systemd-юниты с control plane, установит их, выполнит enroll и запустит агент. Требуется root (sudo), curl и Linux x86_64.',
-          )}
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('Скачает и установит бинарники и systemd-юниты, выполнит enroll и запустит агент. Нужны root (sudo), curl и Linux x86_64.')}
         </p>
         <CopyBlock label={t('Команда')} command={oneLineCommand} />
       </div>
 
-      <div className="card form-stack">
-        <h2>{t('Ссылки на скачивание')}</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t('Файл')}</th>
-                <th>{t('Назначение')}</th>
-                <th>{t('Ссылка')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {downloads.map((item) => {
-                const url = `${managementUrl}/downloads/${item.file}`
-                return (
-                  <tr key={item.file}>
-                    <td className="mono">{item.file}</td>
-                    <td>{item.desc}</td>
-                    <td>
-                      <a href={url} target="_blank" rel="noreferrer" className="mono small">
-                        {url}
-                      </a>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <div className="card">
+        <details className="install-details">
+          <summary>{t('Ссылки на скачивание')}</summary>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('Файл')}</th>
+                  <th>{t('Назначение')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {downloads.map((item) => {
+                  const url = `${managementUrl}/downloads/${item.file}`
+                  return (
+                    <tr key={item.file}>
+                      <td className="mono">{item.file}</td>
+                      <td>{item.desc}</td>
+                      <td className="actions actions-compact">
+                        <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
+                          {t('Скачать')}
+                        </a>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
 
-      <div className="card form-stack">
-        <h2>{t('Ручная установка')}</h2>
-        <ol className="install-steps">
-          <li>
-            <strong>{t('Скачать бинарники')}</strong>
-            <CopyBlock
-              label={t('Шаг 1')}
-              command={`mkdir -p /tmp/nebula-install && cd /tmp/nebula-install
+        <details className="install-details">
+          <summary>{t('Ручная установка')}</summary>
+          <ol className="install-steps">
+            <li>
+              <strong>{t('Скачать бинарники')}</strong>
+              <CopyBlock
+                label={t('Шаг 1')}
+                command={`mkdir -p /tmp/nebula-install && cd /tmp/nebula-install
 curl -fsSLO ${managementUrl}/downloads/nebula
 curl -fsSLO ${managementUrl}/downloads/nebula-cert
 curl -fsSLO ${managementUrl}/downloads/nebula-agent`}
-            />
-          </li>
-          <li>
-            <strong>{t('Установить бинарники')}</strong>
-            <CopyBlock
-              label={t('Шаг 2')}
-              command={`sudo install -Dm755 nebula /usr/local/bin/nebula
+              />
+            </li>
+            <li>
+              <strong>{t('Установить бинарники')}</strong>
+              <CopyBlock
+                label={t('Шаг 2')}
+                command={`sudo install -Dm755 nebula /usr/local/bin/nebula
 sudo install -Dm755 nebula-cert /usr/local/bin/nebula-cert
 sudo install -Dm755 nebula-agent /usr/local/bin/nebula-agent`}
-            />
-          </li>
-          <li>
-            <strong>{t('Установить systemd-юниты')}</strong>
-            <CopyBlock
-              label={t('Шаг 3')}
-              command={`curl -fsSL -o nebula.service ${managementUrl}/downloads/nebula.service
+              />
+            </li>
+            <li>
+              <strong>{t('Установить systemd-юниты')}</strong>
+              <CopyBlock
+                label={t('Шаг 3')}
+                command={`curl -fsSL -o nebula.service ${managementUrl}/downloads/nebula.service
 curl -fsSL -o nebula-agent.service ${managementUrl}/downloads/nebula-agent.service
 sudo install -Dm644 nebula.service nebula-agent.service /etc/systemd/system/
 sudo systemctl daemon-reload`}
-            />
-          </li>
-          <li>
-            <strong>Enroll</strong>
-            <CopyBlock label={t('Шаг 4')} command={manualEnroll} />
-          </li>
-          <li>
-            <strong>{t('Запустить агент')}</strong>
-            <CopyBlock
-              label={t('Шаг 5')}
-              command={`sudo systemctl enable --now nebula-agent
+              />
+            </li>
+            <li>
+              <strong>{t('Привязать агент (enroll)')}</strong>
+              <CopyBlock label={t('Шаг 4')} command={manualEnroll} />
+            </li>
+            <li>
+              <strong>{t('Запустить агент')}</strong>
+              <CopyBlock
+                label={t('Шаг 5')}
+                command={`sudo systemctl enable --now nebula-agent
 # проверить
 sudo systemctl status nebula-agent nebula
 ip addr show nebula0`}
-            />
-          </li>
-        </ol>
-      </div>
+              />
+            </li>
+          </ol>
+        </details>
 
-      <div className="card">
-        <h2>{t('Требования и заметки')}</h2>
-        <ul className="simple-list">
-          <li>{t('Linux x86_64, root-доступ, установленный curl.')}</li>
-          <li>
-            {t(
-              'Нужен `/dev/net/tun`. В LXC пробросьте его с хоста LXC (`lxc.cgroup2.devices.allow: c 10:200 rwm` и bind-mount `/dev/net/tun`).',
-            )}
-          </li>
-          <li>
-            {t(
-              "Для lighthouse на хосте должен быть открыт UDP-порт 4242, а control plane — доступен с peer'а по указанному URL.",
-            )}
-          </li>
-          <li>
-            {t(
-              'После запуска агент сам подтянет desired state, сертификат и конфиг; статус виден в разделе',
-            )}{' '}
-            <Link to="/peers">Peers</Link>.
-          </li>
-        </ul>
+        <details className="install-details">
+          <summary>{t('Требования и заметки')}</summary>
+          <ul className="simple-list" style={{ marginTop: 10 }}>
+            <li>{t('Linux x86_64, root-доступ, установленный curl.')}</li>
+            <li>
+              {t(
+                'Нужен `/dev/net/tun`. В LXC пробросьте его с хоста LXC (`lxc.cgroup2.devices.allow: c 10:200 rwm` и bind-mount `/dev/net/tun`).',
+              )}
+            </li>
+            <li>
+              {t(
+                "Для lighthouse на хосте должен быть открыт UDP-порт 4242, а control plane — доступен с peer'а по указанному URL.",
+              )}
+            </li>
+            <li>
+              {t(
+                'После запуска агент сам подтянет конфигурацию и сертификат; статус виден в разделе',
+              )}{' '}
+              <Link to="/peers">Peers</Link>.
+            </li>
+          </ul>
+        </details>
       </div>
     </div>
   )

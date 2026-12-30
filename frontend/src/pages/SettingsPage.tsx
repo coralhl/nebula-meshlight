@@ -135,6 +135,17 @@ export default function SettingsPage() {
     }
   }
 
+  const dirty = Boolean(data) && (
+    externalUrl !== (data?.external_url ?? '') ||
+    setupKeyTtl !== String(data?.default_setup_key_ttl_hours) ||
+    pollInterval !== String(data?.agent_poll_interval_seconds) ||
+    certValidDays !== String(data?.peer_cert_valid_days) ||
+    accessTokenMinutes !== String(data?.access_token_expire_minutes) ||
+    nebulaBin !== (data?.nebula_bin ?? '') ||
+    nebulaCertBin !== (data?.nebula_cert_bin ?? '') ||
+    secretKey.trim().length > 0
+  )
+
   return (
     <div className="page">
       <div className="page-head">
@@ -149,117 +160,131 @@ export default function SettingsPage() {
       {loading && !data ? (
         <Loading />
       ) : (
-        <form className="card form-stack" onSubmit={onSubmit}>
-          <h2>{t('Общие')}</h2>
-          <label>
-            {t('Внешний URL control plane')}
-            <input
-              value={externalUrl}
-              onChange={(e) => setExternalUrl(e.target.value)}
-              placeholder={window.location.origin}
-            />
-            <span className="muted small">
-              {t('Подставляется в команду enroll на странице Setup keys. Пусто — используется текущий адрес из браузера.')}
-            </span>
-          </label>
-          <label>
-            {t('Срок setup key по умолчанию, часов')}
-            <input
-              type="number"
-              min={1}
-              max={720}
-              value={setupKeyTtl}
-              onChange={(e) => setSetupKeyTtl(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            {t('Интервал опроса агента, секунд')}
-            <input
-              type="number"
-              min={1}
-              max={3600}
-              value={pollInterval}
-              onChange={(e) => setPollInterval(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            {t("Срок сертификата peer'а по умолчанию, дней")}
-            <input
-              type="number"
-              min={1}
-              max={3650}
-              value={certValidDays}
-              onChange={(e) => setCertValidDays(e.target.value)}
-              required
-            />
-          </label>
+        <form className="settings-form" onSubmit={onSubmit}>
+          <div className="settings-grid">
+            <section className="card form-stack">
+              <h2>{t('Общие')}</h2>
+              <label>
+                {t('Внешний URL control plane')}
+                <input
+                  value={externalUrl}
+                  onChange={(e) => setExternalUrl(e.target.value)}
+                  placeholder={window.location.origin}
+                />
+                <span className="field-hint">
+                  {t('Подставляется в команду enroll на странице Setup keys. Пусто — используется текущий адрес из браузера.')}
+                </span>
+              </label>
+              <label>
+                {t('Срок setup key по умолчанию, часов')}
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={setupKeyTtl}
+                  onChange={(e) => setSetupKeyTtl(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                {t('Интервал опроса агента, секунд')}
+                <input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  value={pollInterval}
+                  onChange={(e) => setPollInterval(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                {t("Срок сертификата peer'а по умолчанию, дней")}
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={certValidDays}
+                  onChange={(e) => setCertValidDays(e.target.value)}
+                  required
+                />
+              </label>
+            </section>
 
-          <h2 style={{ marginTop: 8 }}>{t('Секреты и окружение')}</h2>
-          <label>
-            <span>
-              SECRET_KEY <SourceBadge source={data?.secret_key_source ?? 'env'} />
-            </span>
-            <input
-              type="password"
-              value={secretKey}
-              onChange={(e) => setSecretKey(e.target.value)}
-              placeholder={
-                data?.secret_key_source === 'settings'
-                  ? t('Новое значение (пусто — не менять)')
-                  : t('Не задан в настройках, используется .env (минимум 32 байта)')
-              }
-              minLength={32}
-            />
-            <span className="muted small">
-              {t('Хранится в БД в зашифрованном виде. Смена SECRET_KEY завершит текущие сессии.')}
-            </span>
-          </label>
-          <label>
-            <span>
-              ACCESS_TOKEN_EXPIRE_MINUTES{' '}
-              <SourceBadge source={data?.access_token_expire_minutes_source ?? 'env'} />
-            </span>
-            <input
-              type="number"
-              min={1}
-              max={525600}
-              value={accessTokenMinutes}
-              onChange={(e) => setAccessTokenMinutes(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            <span>
-              NEBULA_BIN <SourceBadge source={data?.nebula_bin_source ?? 'env'} />
-            </span>
-            <input value={nebulaBin} onChange={(e) => setNebulaBin(e.target.value)} />
-            <span className="muted small">
-              {t('Путь к бинарнику nebula на control plane (для проверки/запуска).')}
-            </span>
-          </label>
-          <label>
-            <span>
-              NEBULA_CERT_BIN <SourceBadge source={data?.nebula_cert_bin_source ?? 'env'} />
-            </span>
-            <input value={nebulaCertBin} onChange={(e) => setNebulaCertBin(e.target.value)} />
-            <span className="muted small">
-              {t("Путь к nebula-cert для выпуска CA и сертификатов peer'ов.")}
-            </span>
-          </label>
-          {data ? (
-            <p className="muted small">
-              {t('Последнее изменение: {date}', { date: formatDate(data.updated_at) })}
-            </p>
-          ) : null}
-          <div className="form-actions">
-            <button className="btn" type="button" onClick={() => void resetToEnv()}>
-              {t('Вернуть значения из .env')}
-            </button>
-            <button className="btn btn-primary" type="submit" disabled={busy}>
-              {busy ? t('Сохранение...') : t('Сохранить настройки')}
-            </button>
+            <section className="card form-stack">
+              <h2>{t('Секреты и окружение')}</h2>
+              <label>
+                <span>
+                  SECRET_KEY <SourceBadge source={data?.secret_key_source ?? 'env'} />
+                </span>
+                <input
+                  type="password"
+                  value={secretKey}
+                  onChange={(e) => setSecretKey(e.target.value)}
+                  placeholder={
+                    data?.secret_key_source === 'settings'
+                      ? t('Новое значение (пусто — не менять)')
+                      : t('Не задан в настройках, используется .env (минимум 32 байта)')
+                  }
+                  minLength={32}
+                />
+                <span className="field-hint">
+                  {t('Хранится в БД в зашифрованном виде. Смена SECRET_KEY завершит текущие сессии.')}
+                </span>
+              </label>
+              <label>
+                <span>
+                  ACCESS_TOKEN_EXPIRE_MINUTES{' '}
+                  <SourceBadge source={data?.access_token_expire_minutes_source ?? 'env'} />
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={525600}
+                  value={accessTokenMinutes}
+                  onChange={(e) => setAccessTokenMinutes(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                <span>
+                  NEBULA_BIN <SourceBadge source={data?.nebula_bin_source ?? 'env'} />
+                </span>
+                <input value={nebulaBin} onChange={(e) => setNebulaBin(e.target.value)} />
+                <span className="field-hint">
+                  {t('Путь к бинарнику nebula на control plane (для проверки/запуска).')}
+                </span>
+              </label>
+              <label>
+                <span>
+                  NEBULA_CERT_BIN <SourceBadge source={data?.nebula_cert_bin_source ?? 'env'} />
+                </span>
+                <input value={nebulaCertBin} onChange={(e) => setNebulaCertBin(e.target.value)} />
+                <span className="field-hint">
+                  {t("Путь к nebula-cert для выпуска CA и сертификатов peer'ов.")}
+                </span>
+              </label>
+            </section>
+          </div>
+
+          <div className="card settings-save-bar">
+            <div className="settings-save-meta">
+              {dirty ? (
+                <span className="badge badge-warn">{t('Есть несохранённые изменения')}</span>
+              ) : null}
+              {data ? (
+                <span className="muted small">
+                  {t('Последнее изменение: {date}', { date: formatDate(data.updated_at) })}
+                </span>
+              ) : null}
+            </div>
+            <div className="form-actions" style={{ margin: 0 }}>
+              <button className="btn" type="button" onClick={() => void resetToEnv()}>
+                {t('Вернуть значения из .env')}
+              </button>
+              <button className="btn btn-primary" type="submit" disabled={busy}>
+                {busy ? t('Сохранение...') : t('Сохранить настройки')}
+              </button>
+            </div>
           </div>
         </form>
       )}

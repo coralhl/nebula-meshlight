@@ -299,6 +299,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     readCollapsed(location.pathname),
   )
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -313,6 +314,10 @@ export default function Layout() {
     const active = activeGroupTitle(location.pathname)
     if (!active) return
     setCollapsed((prev) => (prev[active] ? { ...prev, [active]: false } : prev))
+  }, [location.pathname])
+
+  useEffect(() => {
+    setMobileNavOpen(false)
   }, [location.pathname])
 
   function toggleGroup(title: string) {
@@ -345,7 +350,27 @@ export default function Layout() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <header className="mobile-topbar">
+        <button
+          className="mobile-menu-btn"
+          type="button"
+          aria-label={t('Меню')}
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen((open) => !open)}
+        >
+          ☰
+        </button>
+        <div className="brand">
+          <img src="/icons/icon-192.png" alt="" className="brand-logo" />
+          <span className="brand-copy">
+            <strong>Nebula Meshlight</strong>
+          </span>
+        </div>
+      </header>
+      {mobileNavOpen ? (
+        <div className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />
+      ) : null}
+      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}`}>
         <div className="sidebar-head">
           <div className="brand">
             <img src="/icons/icon-192.png" alt="" className="brand-logo" />
@@ -411,6 +436,7 @@ export default function Layout() {
                       key={item.to}
                       to={item.to}
                       end={item.end}
+                      onClick={() => setMobileNavOpen(false)}
                       className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                     >
                       <Icon name={item.icon} />

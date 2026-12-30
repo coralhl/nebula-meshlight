@@ -93,6 +93,10 @@ const dict: Record<string, string> = {
   "Setup key и имя peer'а подставлены из формы создания ключа. Скопируйте команду установки ниже.":
     'Setup key and peer name were filled in from the key creation form. Copy the install command below.',
   'Параметры подключения': 'Connection parameters',
+  'Ключ установки (setup key)': 'Setup key',
+  'systemd — обычный Linux-хост, direct — контейнер или тестовый запуск': 'systemd for a regular Linux host, direct for a container or test run',
+  'Скачает и установит бинарники и systemd-юниты, выполнит enroll и запустит агент. Нужны root (sudo), curl и Linux x86_64.': 'Downloads and installs binaries and systemd units, enrolls the peer and starts the agent. Requires root (sudo), curl and Linux x86_64.',
+  'Привязать агент (enroll)': 'Enroll the agent',
   'Control plane:': 'Control plane:',
   'Setup key создаётся в разделе': 'Create a setup key in the',
   'Setup keys': 'Setup keys',

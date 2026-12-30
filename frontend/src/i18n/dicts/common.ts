@@ -26,6 +26,7 @@ const dict: Record<string, string> = {
   'Вход...': 'Signing in...',
   'Войти': 'Sign in',
   'Закрыть': 'Close',
+  'Меню': 'Menu',
   'Загрузка...': 'Loading...',
   'Нет выбранной сети': 'No network selected',
   'Создайте сеть и CA в разделах «Сети» и «CA».': 'Create a network and a CA in the Networks and CA sections.',
@@ -54,8 +55,10 @@ const dict: Record<string, string> = {
   'ядро': 'kernel',
   'Безопасность': 'Security',
   'API-токены': 'API tokens',
-  'Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; plaintext показывается один раз.':
-    'Long-lived tokens for the MCP server and automation. A token inherits your role and accessible networks; plaintext is shown only once.',
+  'Долгоживущие токены для MCP-сервера и автоматизации. Токен наследует вашу роль и доступные сети; токен показывается один раз.':
+    'Long-lived tokens for the MCP server and automation. A token inherits your role and accessible networks; the token is shown only once.',
+  'Есть несохранённые изменения': 'Unsaved changes',
+  'Пригласить пользователя': 'Invite user',
   'Новый API-токен создан. Скопируйте его сейчас:': 'New API token created. Copy it now:',
   'Название токена': 'Token name',
   'Создать токен': 'Create token',
