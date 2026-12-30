@@ -41,7 +41,7 @@
 - Миграция `0005_rbac`: роли `system_admin/network_admin/viewer`, `user_network_permissions`, `invitations`.
 - Зависимости FastAPI для ролей и сетей; приглашения с одноразовым токеном (хранится хешем), accept-страница, UI Users/Invitations.
 
-### 3.4b TOTP и step-up reauth (реализовано, выкатывается)
+### 3.4b TOTP и step-up reauth (готово)
 - Миграция `0006_totp`: `user_totp`, `user_recovery_codes`; `pyotp` с фиксацией версии, секрет шифруется `NEBULA_MASTER_KEY`.
 - Двухшаговый логин (`mfa_required` + pending-token → `/api/auth/2fa/verify`), recovery codes.
 - Step-up reauth (короткоживущий токен) для удаления сети/CA, отзыва peer, ротации токена, смены секретов, export/import.
