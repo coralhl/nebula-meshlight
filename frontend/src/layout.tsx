@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from './api'
 import { useAuth } from './auth'
 import { LanguageSwitch, useI18n } from './i18n'
@@ -212,10 +212,6 @@ const navGroups: { title: string; adminOnly?: boolean; items: NavItem[] }[] = [
     ],
   },
   {
-    title: 'Аккаунт',
-    items: [{ to: '/security', label: 'Безопасность', icon: 'certificates' }],
-  },
-  {
     title: 'Инфраструктура',
     adminOnly: true,
     items: [
@@ -247,20 +243,52 @@ function readTheme(): 'light' | 'dark' {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function readCollapsed(): Record<string, boolean> {
+function activeGroupTitle(pathname: string): string | null {
+  for (const group of navGroups) {
+    for (const item of group.items) {
+      if (
+        item.end
+          ? pathname === item.to
+          : pathname === item.to || pathname.startsWith(item.to + '/')
+      ) {
+        return group.title
+      }
+    }
+  }
+  return null
+}
+
+function defaultCollapsed(pathname: string): Record<string, boolean> {
+  const active = activeGroupTitle(pathname)
+  const result: Record<string, boolean> = {}
+  for (const group of navGroups) {
+    result[group.title] = group.title !== active
+  }
+  return result
+}
+
+function readCollapsed(pathname: string): Record<string, boolean> {
+  const defaults = defaultCollapsed(pathname)
   try {
     const raw = localStorage.getItem(COLLAPSED_KEY)
-    if (!raw) return {}
+    if (!raw) return defaults
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    if (!parsed || typeof parsed !== 'object') return defaults
+    for (const group of navGroups) {
+      if (typeof parsed[group.title] === 'boolean') {
+        defaults[group.title] = parsed[group.title]
+      }
+    }
+    return defaults
   } catch {
-    return {}
+    return defaults
   }
 }
 
 export default function Layout() {
   const { user, logout } = useAuth()
   const { t } = useI18n()
+  const location = useLocation()
   const isSystemAdmin = Boolean(user?.is_admin || user?.role === 'system_admin')
   const [networks, setNetworks] = useState<Network[]>([])
   const [networkId, setNetworkId] = useState<number | null>(() => {
@@ -268,7 +296,9 @@ export default function Layout() {
     return saved ? Number(saved) : null
   })
   const [theme, setTheme] = useState<'light' | 'dark'>(readTheme)
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(readCollapsed)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
+    readCollapsed(location.pathname),
+  )
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -278,6 +308,12 @@ export default function Layout() {
   useEffect(() => {
     localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed))
   }, [collapsed])
+
+  useEffect(() => {
+    const active = activeGroupTitle(location.pathname)
+    if (!active) return
+    setCollapsed((prev) => (prev[active] ? { ...prev, [active]: false } : prev))
+  }, [location.pathname])
 
   function toggleGroup(title: string) {
     setCollapsed((prev) => ({ ...prev, [title]: !prev[title] }))
@@ -403,6 +439,16 @@ export default function Layout() {
           <div className="user-chip">
             <span className="avatar">{initials}</span>
             <span className="user-name">{user?.username}</span>
+            <NavLink
+              to="/security"
+              className={({ isActive }) =>
+                `logout-btn sidebar-icon-link${isActive ? ' active' : ''}`
+              }
+              title={t('Безопасность')}
+              aria-label={t('Безопасность')}
+            >
+              <Icon name="certificates" size={16} />
+            </NavLink>
             <button
               className="logout-btn"
               onClick={logout}

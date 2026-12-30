@@ -255,7 +255,9 @@ export default function PeersPage() {
                       <button className="link-btn" onClick={() => setCardPeer(peer)}>
                         {peer.name}
                       </button>
-                      <div className="muted small mono">{peer.dns_name}</div>
+                      {peer.dns_name && peer.dns_name !== peer.name ? (
+                        <div className="muted small mono">{peer.dns_name}</div>
+                      ) : null}
                       {peer.last_error ? (
                         <div className="error-inline small" title={peer.last_error}>
                           {peer.agent_status || 'error'}: {peer.last_error.slice(0, 80)}

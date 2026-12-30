@@ -2143,3 +2143,13 @@ input[type='checkbox'] {
   margin: 4px 2px;
   background: var(--border);
 }
+
+.sidebar-icon-link:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.sidebar-icon-link.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
