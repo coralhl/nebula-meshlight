@@ -124,6 +124,9 @@ export default function MapPage() {
   const [showRoutes, setShowRoutes] = useState(true)
   const [showResources, setShowResources] = useState(true)
   const [showDiscovery, setShowDiscovery] = useState(true)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [showLegend, setShowLegend] = useState(true)
+  const filtersRef = useRef<HTMLDivElement | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<{
     id: string
     from: string
@@ -142,6 +145,17 @@ export default function MapPage() {
     setSelectedId(null)
     setSelectedEdge(null)
   }, [network?.id])
+
+  useEffect(() => {
+    if (!filtersOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (filtersRef.current && !filtersRef.current.contains(event.target as Node)) {
+        setFiltersOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [filtersOpen])
 
   const map = useMemo(() => {
     if (!data) return null
@@ -460,52 +474,72 @@ export default function MapPage() {
               </div>
             ) : (
               <>
-                <div className="map-overlay-panel">
-          <div className="map-filter-group">
-            <label className="map-chip-toggle">
-              <input
-                type="checkbox"
-                checked={showDiscovery}
-                onChange={(e) => setShowDiscovery(e.target.checked)}
-              />
-              {t('Связи discovery')}
-            </label>
-            <label className="map-chip-toggle">
-              <input
-                type="checkbox"
-                checked={showPolicies}
-                onChange={(e) => setShowPolicies(e.target.checked)}
-              />
-              {t('Политики')}
-            </label>
-            <label className="map-chip-toggle">
-              <input
-                type="checkbox"
-                checked={showResources}
-                onChange={(e) => setShowResources(e.target.checked)}
-              />
-              {t('Ресурсы')}
-            </label>
-            <label className="map-chip-toggle">
-              <input
-                type="checkbox"
-                checked={showRoutes}
-                onChange={(e) => setShowRoutes(e.target.checked)}
-              />
-              {t('Exit-узлы')}
-            </label>
-          </div>
-                  <details className="map-legend-details">
-                    <summary>{t('Легенда')}</summary>
-          <span className="legend map-legend">
-            <span className="legend-dot dot-peer" /> Peer
-            <span className="legend-dot dot-lighthouse" /> Lighthouse
-            <span className="legend-dot dot-relay" /> Relay
-            <span className="legend-item legend-dash" /> Discovery
-            <span className="legend-item legend-policy" /> {t('Политика')}
-            <span className="legend-item legend-route" /> {t('Маршрут')}
-          </span>
-                  </details>
+                <div className="map-overlay-panel" ref={filtersRef}>
+                  <button
+                    className="map-filters-toggle"
+                    type="button"
+                    aria-expanded={filtersOpen}
+                    onClick={() => setFiltersOpen((open) => !open)}
+                  >
+                    <span>{t('Фильтры')}</span>
+                    <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+                  </button>
+                  {filtersOpen ? (
+                    <div className="map-filters-dropdown">
+                      <div className="map-filter-group">
+                        <label className="map-chip-toggle">
+                          <input
+                            type="checkbox"
+                            checked={showDiscovery}
+                            onChange={(e) => setShowDiscovery(e.target.checked)}
+                          />
+                          {t('Связи discovery')}
+                        </label>
+                        <label className="map-chip-toggle">
+                          <input
+                            type="checkbox"
+                            checked={showPolicies}
+                            onChange={(e) => setShowPolicies(e.target.checked)}
+                          />
+                          {t('Политики')}
+                        </label>
+                        <label className="map-chip-toggle">
+                          <input
+                            type="checkbox"
+                            checked={showResources}
+                            onChange={(e) => setShowResources(e.target.checked)}
+                          />
+                          {t('Ресурсы')}
+                        </label>
+                        <label className="map-chip-toggle">
+                          <input
+                            type="checkbox"
+                            checked={showRoutes}
+                            onChange={(e) => setShowRoutes(e.target.checked)}
+                          />
+                          {t('Exit-узлы')}
+                        </label>
+                        <label className="map-chip-toggle">
+                          <input
+                            type="checkbox"
+                            checked={showLegend}
+                            onChange={(e) => setShowLegend(e.target.checked)}
+                          />
+                          {t('Легенда')}
+                        </label>
+                      </div>
+                      {showLegend ? (
+                        <span className="legend map-legend">
+                          <span className="legend-dot dot-peer" /> Peer
+                          <span className="legend-dot dot-lighthouse" /> Lighthouse
+                          <span className="legend-dot dot-relay" /> Relay
+                          <span className="legend-item legend-dash" /> Discovery
+                          <span className="legend-item legend-policy" /> {t('Политика')}
+                          <span className="legend-item legend-route" /> {t('Маршрут')}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="map-summary">

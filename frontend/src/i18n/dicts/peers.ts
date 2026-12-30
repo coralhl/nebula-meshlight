@@ -61,6 +61,7 @@ const dict: Record<string, string> = {
   '{resources} ресурсов · {routes} exit': '{resources} resources · {routes} exit',
   'Приблизить': 'Zoom in',
   'Легенда': 'Legend',
+  'Фильтры': 'Filters',
   'Нет политик, ресурсов и маршрутов, связанных с peer.': 'No policies, resources or routes related to this peer.',
   'Подключите первый peer через «Ключи установки» — он появится на карте.': 'Connect the first peer via Setup keys and it will appear on the map.',
   'Lighthouse: {count}': 'Lighthouse: {count}',
