@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api } from '../api'
 import type { AgentRollout, BinaryUpdateInfo, Group } from '../types'
@@ -73,6 +73,43 @@ function CopyBlock({ label, command }: { label: string; command: string }) {
   )
 }
 
+function CopyButton({ value }: { value: string }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
+    }
+  }
+  return (
+    <button
+      className="icon-btn copy-btn"
+      type="button"
+      title={copied ? t('Скопировано') : t('Скопировать')}
+      aria-label={copied ? t('Скопировано') : t('Скопировать')}
+      onClick={() => void copy()}
+    >
+      {copied ? '✓' : '⧉'}
+    </button>
+  )
+}
+
+function ShortSha({ value }: { value: string | null | undefined }) {
+  if (!value) return <>—</>
+  return (
+    <span className="sha-wrap">
+      <span className="mono" title={value}>
+        {value.slice(0, 8)}…
+      </span>
+      <CopyButton value={value} />
+    </span>
+  )
+}
+
 function BinaryCard({ info, origin }: { info: BinaryUpdateInfo; origin: string }) {
   const { t } = useI18n()
   const status = info.update_available
@@ -96,7 +133,9 @@ function BinaryCard({ info, origin }: { info: BinaryUpdateInfo; origin: string }
         <dt>{t('Размер')}</dt>
         <dd>{formatBytes(info.size)}</dd>
         <dt>SHA-256</dt>
-        <dd className="mono small break-all">{info.sha256 ?? '—'}</dd>
+        <dd>
+          <ShortSha value={info.sha256} />
+        </dd>
       </dl>
       <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
         <a className="btn btn-sm" href={`${origin}${downloadUrl}`} target="_blank" rel="noreferrer">
@@ -134,6 +173,7 @@ export default function UpdatesPage() {
   const [actionError, setActionError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [tab, setTab] = useState<'rollout' | 'binaries' | 'manual'>('rollout')
   const [releaseId, setReleaseId] = useState('')
   const [scopeNetworkId, setScopeNetworkId] = useState('')
   const [groupId, setGroupId] = useState('')
@@ -284,10 +324,7 @@ export default function UpdatesPage() {
       <div className="page-head">
         <div>
           <h1>{t('Обновления')}</h1>
-          <p className="muted">
-            {t('Проверка версий бинарников Nebula и агента')}
-            {network ? ` ${t('для сети {name}', { name: network.name })}` : ''}
-          </p>
+          <p className="muted">{t('Агенты, подписанные релизы и бинарники control plane')}</p>
         </div>
         <button className="btn" onClick={() => void reload()}>
           {t('Проверить обновления')}
@@ -298,194 +335,52 @@ export default function UpdatesPage() {
       {notice ? <div className="notice-box">{notice}</div> : null}
       {loading && !data ? <Loading /> : null}
 
-      {updates?.github_error ? (
-        <div className="warn-box">
-          {t('Не удалось проверить последний релиз Nebula на GitHub: {error}', {
-            error: updates.github_error,
-          })}
-        </div>
-      ) : null}
+      <div className="updates-tabs" role="tablist" aria-label={t('Обновления')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'rollout'}
+          className={`updates-tab${tab === 'rollout' ? ' active' : ''}`}
+          onClick={() => setTab('rollout')}
+        >
+          {t('Rollout агентов')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'binaries'}
+          className={`updates-tab${tab === 'binaries' ? ' active' : ''}`}
+          onClick={() => setTab('binaries')}
+        >
+          {t('Бинарники control plane')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'manual'}
+          className={`updates-tab${tab === 'manual' ? ' active' : ''}`}
+          onClick={() => setTab('manual')}
+        >
+          {t('Ручная установка')}
+        </button>
+      </div>
 
-      {updates ? (
-        <>
-          <div className="stat-grid">
-            <div className="stat-card">
-              <div className="stat-value">{updates.nebula.installed ?? '—'}</div>
-              <div className="stat-label">{t('Nebula установлена')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{updates.nebula.latest ?? '—'}</div>
-              <div className="stat-label">{t('Nebula последняя')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{updates.nebula_agent.installed ?? '—'}</div>
-              <div className="stat-label">{t('Агент (пакет)')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{updates.peers.outdated}</div>
-              <div className="stat-label">{t('Агентов устарело')}</div>
-            </div>
-          </div>
-
-          <div className="form-grid">
-            <BinaryCard info={updates.nebula} origin={origin} />
-            <BinaryCard info={updates.nebula_cert} origin={origin} />
-            <BinaryCard info={updates.nebula_agent} origin={origin} />
-          </div>
-
-          <div className="card form-stack">
-            <h2>{t("Агенты на peer'ах")}</h2>
-            <p className="muted">
-              {t('Актуальная версия пакета агента:')}{' '}
-              <span className="mono">{updates.nebula_agent.installed ?? '—'}</span>.{' '}
-              {t('Актуально: {upToDate}, устарело: {outdated}, неизвестно: {unknown}.', {
-                upToDate: updates.peers.up_to_date,
-                outdated: updates.peers.outdated,
-                unknown: updates.peers.unknown,
-              })}
-            </p>
-            <CopyBlock
-              label={t('Обновление агента на Linux-хосте (одной командой)')}
-              command={agentUpdateCommand}
-            />
-            <p className="muted small">
-              {t('На агентах версии 0.2.0+ также работает локальная команда')}{' '}
-              <span className="mono">sudo nebula-agent update</span>.{' '}
-              {t('Обновление заменяет бинарник и перезапускает сервис')}{' '}
-              <span className="mono">nebula-agent</span>;{' '}
-              {t("конфигурация и ключи на peer'е сохраняются.")}
-            </p>
-            {updates.peers.items.length > 0 ? (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Peer</th>
-                      <th>{t('Сеть')}</th>
-                      <th>IP</th>
-                      <th>{t('Версия агента')}</th>
-                      <th>{t('ОС/архитектура')}</th>
-                      <th>{t('Статус')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {updates.peers.items.map((peer) => (
-                      <tr key={peer.peer_id}>
-                        <td>{peer.name}</td>
-                        <td>
-                          {networks.find((n) => n.id === peer.network_id)?.name ??
-                            `#${peer.network_id}`}
-                        </td>
-                        <td className="mono">{peer.ip}</td>
-                        <td className="mono">{peer.agent_version || '—'}</td>
-                        <td className="small">
-                          {peer.os
-                            ? `${peer.os}${peer.arch ? `/${peer.arch}` : ''}${peer.os_version ? ` · ${peer.os_version}` : ''}`
-                            : '—'}
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              peer.status === 'up_to_date'
-                                ? 'badge-ok'
-                                : peer.status === 'outdated'
-                                  ? 'badge-warn'
-                                  : 'badge-off'
-                            }`}
-                          >
-                            {peer.status === 'up_to_date'
-                              ? t('актуально')
-                              : peer.status === 'outdated'
-                                ? t('устарел')
-                                : t('неизвестно')}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="muted">{t("В сети пока нет peer'ов.")}</p>
-            )}
-          </div>
-
-          <div className="card">
-            <h2>{t('Обновление control plane')}</h2>
-            <p className="muted">
-              {t('Бинарники')} <span className="mono">nebula</span>,{' '}
-              <span className="mono">nebula-cert</span> {t('и')}{' '}
-              <span className="mono">nebula-agent</span> {t('берутся из каталога')}{' '}
-              <span className="mono">bin/</span> {t('при старте/сборке. Чтобы обновить их на control plane: замените файлы в')}{' '}
-              <span className="mono">bin/</span>, {t('пересоберите контейнер или перезапустите сервис. Последнее изменение проверки:')}{' '}
-              {formatDate(new Date().toISOString())}.
-            </p>
-          </div>
-        </>
-      ) : null}
-
-      {data ? (
+      {tab === 'rollout' && data ? (
         <>
           <div className="card form-stack">
             <div className="modal-toolbar" style={{ marginBottom: 0 }}>
-              <h2 style={{ margin: 0 }}>{t('Подписанные релизы агента')}</h2>
-              <button
-                className="btn btn-sm"
-                type="button"
-                disabled={busy !== null}
-                onClick={() => void handleScan()}
-              >
-                {busy === 'scan' ? t('Сканирование...') : t('Найти релизы в каталоге')}
-              </button>
+              <h2 style={{ margin: 0 }}>{t('Staged rollout агента')}</h2>
+              {activeRollout ? (
+                <span className={`badge badge-${rolloutStatusTone(activeRollout.status)}`}>
+                  {rolloutStatusLabel(activeRollout.status, t)}
+                </span>
+              ) : null}
             </div>
-            {sortedReleases.length === 0 ? (
-              <p className="muted">
-                {t('Релизы читаются из каталога релизов на сервере (по умолчанию /app/releases) как <version>/manifest.json + manifest.json.signature.')}
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{t('Версия')}</th>
-                      <th>{t('Платформы')}</th>
-                      <th>Manifest SHA-256</th>
-                      <th>{t('Артефактов')}</th>
-                      <th>{t('Создан')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedReleases.map((release) => (
-                      <tr key={release.id}>
-                        <td className="mono">{release.version}</td>
-                        <td className="small">
-                          {release.artifacts.length > 0
-                            ? release.artifacts
-                                .map((a) => `${a.os}/${a.arch}`)
-                                .join(', ')
-                            : '—'}
-                        </td>
-                        <td className="mono small break-all">{release.manifest_sha256}</td>
-                        <td>{release.artifacts.length}</td>
-                        <td className="small">{formatDate(release.created_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="card form-stack">
-            <h2>{t('Staged rollout агента')}</h2>
             {activeRollout ? (
               <>
                 <div className="modal-toolbar" style={{ marginBottom: 0 }}>
                   <div>
-                    <strong className="mono">{activeRollout.release_version}</strong>{' '}
-                    <span className={`badge badge-${rolloutStatusTone(activeRollout.status)}`}>
-                      {rolloutStatusLabel(activeRollout.status, t)}
-                    </span>
+                    <strong className="mono">{activeRollout.release_version}</strong>
                   </div>
                   <div className="form-actions" style={{ margin: 0 }}>
                     {activeRollout.status === 'active' ? (
@@ -583,9 +478,23 @@ export default function UpdatesPage() {
                 ) : null}
               </>
             ) : sortedReleases.length === 0 ? (
-              <p className="muted">
-                {t('Нет доступных подписанных релизов для запуска rollout.')}
-              </p>
+              <div className="form-stack">
+                <p className="muted" style={{ margin: 0 }}>
+                  {t('Пока нет подписанных релизов. Опубликуйте релиз и обновите список.')}
+                </p>
+                <details className="help-details">
+                  <summary>{t('Как опубликовать релиз')}</summary>
+                  <div className="form-stack" style={{ marginTop: 8 }}>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      {t('Положите manifest.json, manifest.json.signature и бинарники в /app/releases/<version>/ на сервере, затем нажмите «Найти релизы в каталоге».')}
+                    </p>
+                    <CopyBlock
+                      label={t('Подпись релиза')}
+                      command="python3 scripts/sign_agent_release.py --version 0.8.0 --dist dist"
+                    />
+                  </div>
+                </details>
+              </div>
             ) : (
               <form className="form-stack" onSubmit={handleStartRollout}>
                 <div className="form-grid">
@@ -624,9 +533,9 @@ export default function UpdatesPage() {
                       disabled={!scopeNetworkId}
                     >
                       <option value="">{t('Все группы')}</option>
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
+                      {groups.map((group) => (
+                        <option key={group.id} value={group.id}>
+                          {group.name}
                         </option>
                       ))}
                     </select>
@@ -679,9 +588,7 @@ export default function UpdatesPage() {
                             {rollout.progress.updated}/{rollout.progress.total}
                           </td>
                           <td>{rolloutScopeLabel(rollout)}</td>
-                          <td className="small">
-                            {formatDate(rollout.completed_at || rollout.updated_at)}
-                          </td>
+                          <td className="small">{formatDate(rollout.completed_at || rollout.updated_at)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -689,6 +596,205 @@ export default function UpdatesPage() {
                 </div>
               </div>
             ) : null}
+          </div>
+
+          <div className="card form-stack">
+            <div className="modal-toolbar" style={{ marginBottom: 0 }}>
+              <h2 style={{ margin: 0 }}>{t('Подписанные релизы агента')}</h2>
+              <button
+                className="btn btn-sm"
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void handleScan()}
+              >
+                {busy === 'scan' ? t('Сканирование...') : t('Найти релизы в каталоге')}
+              </button>
+            </div>
+            {sortedReleases.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                {t('Релизы пока не зарегистрированы.')}
+              </p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('Версия')}</th>
+                      <th>{t('Платформы')}</th>
+                      <th>Manifest SHA-256</th>
+                      <th>{t('Артефактов')}</th>
+                      <th>{t('Создан')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedReleases.map((release) => (
+                      <tr key={release.id}>
+                        <td className="mono">{release.version}</td>
+                        <td className="small">
+                          {release.artifacts.length > 0
+                            ? release.artifacts.map((artifact) => `${artifact.os}/${artifact.arch}`).join(', ')
+                            : '—'}
+                        </td>
+                        <td>
+                          <ShortSha value={release.manifest_sha256} />
+                        </td>
+                        <td>{release.artifacts.length}</td>
+                        <td className="small">{formatDate(release.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {updates ? (
+            <div className="card form-stack">
+              <div className="modal-toolbar" style={{ marginBottom: 0 }}>
+                <h2 style={{ margin: 0 }}>{t("Агенты на peer'ах")}</h2>
+                <span className="muted small">
+                  {t('Версия пакета: {version}', {
+                    version: updates.nebula_agent.installed ?? '—',
+                  })}{' '}
+                  · {t('актуально {upToDate}, устарело {outdated}, неизвестно {unknown}', {
+                    upToDate: updates.peers.up_to_date,
+                    outdated: updates.peers.outdated,
+                    unknown: updates.peers.unknown,
+                  })}
+                </span>
+              </div>
+              {updates.peers.items.length > 0 ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Peer</th>
+                        <th>IP</th>
+                        <th>{t('Версия агента')}</th>
+                        <th>{t('ОС/архитектура')}</th>
+                        <th>{t('Статус')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {updates.peers.items.map((peer) => (
+                        <tr key={peer.peer_id}>
+                          <td>{peer.name}</td>
+                          <td className="mono nowrap">{peer.ip}</td>
+                          <td className="mono">{peer.agent_version || '—'}</td>
+                          <td className="small">
+                            {peer.os
+                              ? `${peer.os}${peer.arch ? `/${peer.arch}` : ''}${peer.os_version ? ` · ${peer.os_version}` : ''}`
+                              : '—'}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                peer.status === 'up_to_date'
+                                  ? 'badge-ok'
+                                  : peer.status === 'outdated'
+                                    ? 'badge-warn'
+                                    : 'badge-off'
+                              }`}
+                            >
+                              {peer.status === 'up_to_date'
+                                ? t('актуально')
+                                : peer.status === 'outdated'
+                                  ? t('устарел')
+                                  : t('неизвестно')}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="muted" style={{ margin: 0 }}>
+                  {t("В сети пока нет peer'ов.")}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {tab === 'binaries' ? (
+        updates ? (
+          <>
+            {updates.github_error ? (
+              <div className="warn-box">
+                {t('Не удалось проверить последний релиз Nebula на GitHub: {error}', {
+                  error: updates.github_error,
+                })}
+              </div>
+            ) : null}
+            <div className="stat-grid">
+              <div className="stat-card">
+                <div className="stat-value">{updates.nebula.installed ?? '—'}</div>
+                <div className="stat-label">{t('Nebula установлена')}</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-value">{updates.nebula.latest ?? '—'}</div>
+                <div className="stat-label">{t('Nebula последняя')}</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-value">{updates.nebula_agent.installed ?? '—'}</div>
+                <div className="stat-label">{t('Агент (пакет)')}</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-value">{updates.peers.outdated}</div>
+                <div className="stat-label">{t('Агентов устарело')}</div>
+              </div>
+            </div>
+            <div className="form-grid">
+              <BinaryCard info={updates.nebula} origin={origin} />
+              <BinaryCard info={updates.nebula_cert} origin={origin} />
+              <BinaryCard info={updates.nebula_agent} origin={origin} />
+            </div>
+            <div className="card">
+              <h2>{t('Обновление control plane')}</h2>
+              <p className="muted small" style={{ margin: 0 }}>
+                {t('Бинарники')} <span className="mono">nebula</span>,{' '}
+                <span className="mono">nebula-cert</span> {t('и')}{' '}
+                <span className="mono">nebula-agent</span> {t('берутся из каталога')}{' '}
+                <span className="mono">bin/</span>.
+              </p>
+              <details className="help-details">
+                <summary>{t('Как обновить control plane')}</summary>
+                <p className="muted small" style={{ margin: '8px 0 0' }}>
+                  {t('Замените файлы в bin/ и пересоберите контейнер или перезапустите сервис. Последнее изменение проверки: {date}.', {
+                    date: formatDate(new Date().toISOString()),
+                  })}
+                </p>
+              </details>
+            </div>
+          </>
+        ) : null
+      ) : null}
+
+      {tab === 'manual' ? (
+        <>
+          <div className="card form-stack">
+            <h2>{t('Обновление агента на Linux-хосте (одной командой)')}</h2>
+            <CopyBlock label={t('Команда')} command={agentUpdateCommand} />
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('На агентах версии 0.2.0+ также работает локальная команда')}{' '}
+              <span className="mono">sudo nebula-agent update</span>.{' '}
+              {t('Обновление заменяет бинарник и перезапускает сервис')}{' '}
+              <span className="mono">nebula-agent</span>;{' '}
+              {t("конфигурация и ключи на peer'е сохраняются.")}
+            </p>
+          </div>
+          <div className="card form-stack">
+            <h2>{t("Установка новых peer'ов")}</h2>
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('Команда установки и ссылки на бинарники собраны на отдельной странице.')}
+            </p>
+            <div>
+              <Link className="btn" to="/install">
+                {t("Открыть установку peer'ов")}
+              </Link>
+            </div>
           </div>
         </>
       ) : null}
