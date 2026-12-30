@@ -31,6 +31,7 @@ DATASETS = [
     ("users", models.User),
     ("cas", models.CA),
     ("networks", models.Network),
+    ("peer_cert_blocklist", models.PeerCertBlocklist),
     ("nodes", models.Node),
     ("groups", models.Group),
     ("node_groups", models.NodeGroup),
@@ -50,6 +51,8 @@ DATASETS = [
 ]
 DATASET_MAP = dict(DATASETS)
 DATASET_PATHS = {name: f"data/{name}.json" for name, _ in DATASETS}
+# New optional datasets may be absent from archives created by older releases.
+OPTIONAL_DATASETS = {"peer_cert_blocklist"}
 
 BUSINESS_MODELS = [
     models.CA,
@@ -84,6 +87,7 @@ SERIAL_TABLES = [
     "users",
     "ca",
     "networks",
+    "peer_cert_blocklist",
     "nodes",
     "groups",
     "setup_keys",
@@ -319,6 +323,9 @@ def _parse_archive_payload(payload: bytes) -> dict:
     for name, _model in DATASETS:
         path = DATASET_PATHS[name]
         if path not in files:
+            if name in OPTIONAL_DATASETS:
+                datasets[name] = []
+                continue
             raise _archive_error(f"Backup dataset is missing: {name}")
         try:
             data = json.loads(files[path].decode("utf-8"))
@@ -465,6 +472,7 @@ def _clear_instance(db: Session) -> None:
     db.execute(delete(models.NodeGroup))
     db.execute(delete(models.Node))
     db.execute(delete(models.Group))
+    db.execute(delete(models.PeerCertBlocklist))
     db.execute(delete(models.Network))
     db.execute(delete(models.CA))
     db.execute(delete(models.SystemSettings))

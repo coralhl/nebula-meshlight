@@ -265,6 +265,11 @@ export const api = {
       method: 'DELETE',
       stepUpToken,
     }),
+  purgePeer: (networkId: number, peerId: number, stepUpToken?: string) =>
+    request<void>(`/v1/networks/${networkId}/peers/${peerId}?permanent=true`, {
+      method: 'DELETE',
+      stepUpToken,
+    }),
   rotatePeerToken: (networkId: number, peerId: number, stepUpToken?: string) =>
     request<{ agent_token: string }>(`/v1/networks/${networkId}/peers/${peerId}/rotate-token`, {
       method: 'POST',

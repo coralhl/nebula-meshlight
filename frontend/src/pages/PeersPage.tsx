@@ -115,6 +115,29 @@ export default function PeersPage() {
     }
   }
 
+  async function purge(peer: Peer) {
+    if (
+      !window.confirm(
+        t(
+          'Удалить отозванного peer {name} навсегда? Сертификат будет навсегда добавлен в blocklist сети.',
+          { name: peer.name },
+        ),
+      )
+    ) {
+      return
+    }
+    setActionError(null)
+    setNotice(null)
+    try {
+      const stepUpToken = await requestStepUp()
+      await api.purgePeer(network!.id, peer.id, stepUpToken)
+      setNotice(t('Peer {name} удалён навсегда', { name: peer.name }))
+      await reload()
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    }
+  }
+
   const filtered = (data?.peers ?? []).filter((peer) => {
     if (statusFilter && peer.status !== statusFilter) return false
     if (!search) return true
@@ -267,6 +290,14 @@ export default function PeersPage() {
                           }
                         >
                           {t('Включить')}
+                        </button>
+                      ) : null}
+                      {peer.status === 'revoked' ? (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => void purge(peer)}
+                        >
+                          {t('Удалить навсегда')}
                         </button>
                       ) : null}
                       {peer.status !== 'revoked' ? (

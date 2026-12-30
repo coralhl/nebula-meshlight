@@ -41,6 +41,9 @@ def _setup_instance(session_factory):
         )
         session.add(network)
         session.flush()
+        session.add(models.PeerCertBlocklist(
+            network_id=network.id, fingerprint="blocked-fingerprint"
+        ))
         group = models.Group(network_id=network.id, name="servers")
         session.add(group)
         session.flush()
@@ -340,6 +343,10 @@ def test_export_encrypts_secrets_and_roundtrips_into_empty_instance(
         peer = session.get(models.Node, ids["peer_id"])
         assert peer.name == "laptop"
         assert [g.name for g in peer.groups] == ["servers"]
+        assert [
+            item.fingerprint
+            for item in session.query(models.PeerCertBlocklist).all()
+        ] == ["blocked-fingerprint"]
         assert session.query(models.Resource).count() == 1
         assert session.query(models.Policy).count() == 1
         assert session.query(models.Route).count() == 1

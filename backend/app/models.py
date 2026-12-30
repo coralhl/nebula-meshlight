@@ -79,6 +79,38 @@ class Network(Base):
         back_populates="network",
         cascade="all, delete-orphan",
     )
+    cert_blocklist = relationship(
+        "PeerCertBlocklist",
+        back_populates="network",
+        cascade="all, delete-orphan",
+    )
+
+
+class PeerCertBlocklist(Base):
+    """Fingerprints of revoked peers kept after permanent peer deletion."""
+
+    __tablename__ = "peer_cert_blocklist"
+    __table_args__ = (
+        UniqueConstraint(
+            "network_id",
+            "fingerprint",
+            name="uq_peer_cert_blocklist_network_fingerprint",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    network_id = Column(
+        Integer,
+        ForeignKey("networks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    fingerprint = Column(String, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    network = relationship("Network", back_populates="cert_blocklist")
 
 
 class Node(Base):

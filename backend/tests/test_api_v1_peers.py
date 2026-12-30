@@ -532,3 +532,136 @@ def test_peer_reissue_certificate_errors(
     )
     assert revoked.status_code == 409
     assert revoked.json()["code"] == "peer_revoked"
+
+
+def test_revoked_peer_permanent_delete_keeps_blocklist(
+    client, user_headers, session_factory
+):
+    headers = user_headers["admin"]
+    network_id = _create_base(client, headers, session_factory)
+
+    with session_factory() as session:
+        peer = models.Node(
+            name="old-laptop",
+            ip="10.50.0.10",
+            dns_name="old-laptop",
+            network_id=network_id,
+            status="active",
+            public_key="pub",
+            cert="cert",
+            cert_fingerprint="old-fingerprint",
+        )
+        observer = models.Node(
+            name="observer",
+            ip="10.50.0.11",
+            dns_name="observer",
+            network_id=network_id,
+            status="active",
+            public_key="pub2",
+            cert="cert2",
+            cert_fingerprint="observer-fingerprint",
+        )
+        session.add_all([peer, observer])
+        session.commit()
+        peer_id, observer_id = peer.id, observer.id
+
+    # Active peer cannot be permanently deleted.
+    premature = client.delete(
+        f"/api/v1/networks/{network_id}/peers/{peer_id}?permanent=true",
+        headers=headers,
+    )
+    assert premature.status_code == 409
+    assert premature.json()["code"] == "peer_not_revoked"
+
+    # Create a resource while the peer is still active, then revoke the peer.
+    # A revoked peer referenced by a resource cannot be purged.
+    resource = client.post(
+        f"/api/v1/networks/{network_id}/resources",
+        json={
+            "name": "lan",
+            "kind": "cidr",
+            "value": "192.168.10.0/24",
+            "via_peer_id": peer_id,
+        },
+        headers=headers,
+    )
+    assert resource.status_code == 201, resource.text
+
+    revoked = client.delete(
+        f"/api/v1/networks/{network_id}/peers/{peer_id}", headers=headers
+    )
+    assert revoked.status_code == 204
+    with session_factory() as session:
+        assert session.get(models.Node, peer_id).status == "revoked"
+    in_use = client.delete(
+        f"/api/v1/networks/{network_id}/peers/{peer_id}?permanent=true",
+        headers=headers,
+    )
+    assert in_use.status_code == 409
+    assert in_use.json()["code"] == "peer_in_use"
+    assert client.delete(
+        f"/api/v1/networks/{network_id}/resources/{resource.json()['id']}",
+        headers=headers,
+    ).status_code == 204
+
+    # Purge succeeds, stores the fingerprint in the blocklist, frees the name/IP.
+    purged = client.delete(
+        f"/api/v1/networks/{network_id}/peers/{peer_id}?permanent=true",
+        headers=headers,
+    )
+    assert purged.status_code == 204
+    with session_factory() as session:
+        assert session.get(models.Node, peer_id) is None
+        blocklist = session.query(models.PeerCertBlocklist).filter_by(
+            network_id=network_id
+        ).all()
+        assert [item.fingerprint for item in blocklist] == ["old-fingerprint"]
+
+    # Desired state for the remaining peer still blocks the deleted cert.
+    state = client.get(
+        f"/api/v1/networks/{network_id}/peers/{observer_id}/config",
+        headers=headers,
+    )
+    assert state.status_code == 200
+    assert "old-fingerprint" in state.json()["nebula_config"]
+
+    # The name/IP can be reused by a new peer after deletion.
+    with session_factory() as session:
+        replacement = models.Node(
+            name="old-laptop",
+            ip="10.50.0.10",
+            dns_name="old-laptop",
+            network_id=network_id,
+            status="active",
+            public_key="pub3",
+            cert="cert3",
+        )
+        session.add(replacement)
+        session.commit()
+
+    with session_factory() as session:
+        purge_event = (
+            session.query(models.AuditEvent)
+            .filter_by(action="peer.purge", object_id=peer_id)
+            .one()
+        )
+        assert purge_event.details == {"name": "old-laptop"}
+
+
+def test_purge_revoked_peer_requires_step_up(
+    client, user_headers, session_factory
+):
+    headers = user_headers["admin"]
+    network_id = _create_base(client, headers, session_factory)
+    peer_id = _create_peer(
+        session_factory, network_id, "revoked-1", "10.50.0.12", status="revoked"
+    )
+    no_step_up = {k: v for k, v in headers.items() if k != "X-Step-Up-Token"}
+    denied = client.delete(
+        f"/api/v1/networks/{network_id}/peers/{peer_id}?permanent=true",
+        headers=no_step_up,
+    )
+    assert denied.status_code == 403
+    assert denied.json()["code"] == "step_up_required"
+    with session_factory() as session:
+        assert session.get(models.Node, peer_id) is not None

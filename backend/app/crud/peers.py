@@ -246,6 +246,66 @@ def revoke_peer(db: Session, network_id: int, peer_id: int) -> None:
     db.commit()
 
 
+def purge_peer(
+    db: Session, network_id: int, peer_id: int
+) -> None:
+    """Permanently remove a revoked peer while retaining its cert blocklist."""
+    peer = get_peer(db, network_id, peer_id)
+    network = get_network_or_404(db, network_id)
+    if peer.status != "revoked":
+        raise ApiError(
+            409,
+            "peer_not_revoked",
+            "Only revoked peers can be deleted permanently",
+        )
+    if (
+        db.query(models.Resource.id)
+        .filter(models.Resource.via_peer_id == peer_id)
+        .first()
+    ):
+        raise ApiError(
+            409,
+            "peer_in_use",
+            "Peer is used as a routing peer for resources",
+        )
+    if (
+        db.query(models.Route.id)
+        .filter(models.Route.via_peer_id == peer_id)
+        .first()
+    ):
+        raise ApiError(
+            409,
+            "peer_in_use",
+            "Peer is used as a gateway for routes",
+        )
+    if peer.cert_fingerprint:
+        exists = (
+            db.query(models.PeerCertBlocklist.id)
+            .filter(
+                models.PeerCertBlocklist.network_id == network_id,
+                models.PeerCertBlocklist.fingerprint == peer.cert_fingerprint,
+            )
+            .first()
+        )
+        if not exists:
+            db.add(
+                models.PeerCertBlocklist(
+                    network_id=network_id,
+                    fingerprint=peer.cert_fingerprint,
+                )
+            )
+    db.query(models.DnsRecord).filter(
+        models.DnsRecord.peer_id == peer_id,
+        models.DnsRecord.network_id == network_id,
+    ).delete(synchronize_session=False)
+    db.query(models.NodeGroup).filter(
+        models.NodeGroup.node_id == peer_id
+    ).delete(synchronize_session=False)
+    db.delete(peer)
+    bump_state_version(network)
+    db.commit()
+
+
 def rotate_peer_token(
     db: Session, network_id: int, peer_id: int
 ) -> str:

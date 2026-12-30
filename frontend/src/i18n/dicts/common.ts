@@ -34,6 +34,10 @@ const dict: Record<string, string> = {
   'Сертификат до': 'Certificate expires',
   'Автопродление': 'Auto-renewal',
   'Безопасность': 'Security',
+  'Удалить навсегда': 'Delete permanently',
+  'Удалить отозванного peer {name} навсегда? Сертификат будет навсегда добавлен в blocklist сети.':
+    'Permanently delete revoked peer {name}? Its certificate will be permanently added to the network blocklist.',
+  'Peer {name} удалён навсегда': 'Peer {name} permanently deleted',
   'Бэкап': 'Backup',
   'Резервное копирование': 'Backup and restore',
   'Экспорт и импорт зашифрованного инстанса': 'Encrypted instance export and import',

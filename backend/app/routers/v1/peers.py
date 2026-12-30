@@ -163,17 +163,23 @@ def reissue_peer_certificate(
 
 
 @router.delete("/{peer_id}", status_code=status.HTTP_204_NO_CONTENT)
-def revoke_peer(
+def delete_peer(
     network_id: int,
     peer_id: int,
+    permanent: bool = Query(default=False),
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_network_write_step_up),
 ):
     peer = crud.peers.get_peer(db, network_id, peer_id)
     name = peer.name
-    crud.peers.revoke_peer(db, network_id, peer_id)
+    if permanent:
+        crud.peers.purge_peer(db, network_id, peer_id)
+        action = "peer.purge"
+    else:
+        crud.peers.revoke_peer(db, network_id, peer_id)
+        action = "peer.revoke"
     crud.audit.record_event(
-        db, user=admin, action="peer.revoke", object_type="peer",
+        db, user=admin, action=action, object_type="peer",
         object_id=peer_id, network_id=network_id, details={"name": name},
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

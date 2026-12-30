@@ -464,18 +464,23 @@ def compile_desired_state(
             "use_relays": True,
         }
 
-    revoked_fingerprints = sorted(
-        {
-            fingerprint
-            for (fingerprint,) in db.query(models.Node.cert_fingerprint)
-            .filter(
-                models.Node.network_id == network.id,
-                models.Node.status == "revoked",
-                models.Node.cert_fingerprint.isnot(None),
-            )
-            .all()
-        }
+    blocked = {
+        fingerprint
+        for (fingerprint,) in db.query(models.Node.cert_fingerprint)
+        .filter(
+            models.Node.network_id == network.id,
+            models.Node.status == "revoked",
+            models.Node.cert_fingerprint.isnot(None),
+        )
+        .all()
+    }
+    blocked.update(
+        fingerprint
+        for (fingerprint,) in db.query(models.PeerCertBlocklist.fingerprint)
+        .filter(models.PeerCertBlocklist.network_id == network.id)
+        .all()
     )
+    revoked_fingerprints = sorted(blocked)
 
     firewall = {
         "inbound": _sorted_rules(inbound_rules),

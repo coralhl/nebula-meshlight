@@ -155,6 +155,11 @@ def delete_network(db: Session, network_id: int) -> None:
         delete(models.NodeGroup).where(models.NodeGroup.node_id.in_(node_ids))
     )
     db.execute(delete(models.Node).where(models.Node.network_id == network_id))
+    db.execute(
+        delete(models.PeerCertBlocklist).where(
+            models.PeerCertBlocklist.network_id == network_id
+        )
+    )
     db.execute(delete(models.Group).where(models.Group.network_id == network_id))
     db.delete(network)
     db.commit()
