@@ -68,7 +68,7 @@
 - **Зачем:** корректный выбор артефактов в 3.6 (Linux/Windows, amd64/arm64, GUI/headless), диагностика платформозависимых проблем, аудит парка хостов.
 - **Тесты:** Go-коллектор с инъекцией источника, backward-compatible enroll/heartbeat без полей, миграция/бэкфилл, API/UI-поля.
 
-## 3.8. MCP-сервер для управления Nebula Meshlight (реализовано, выкатывается)
+## 3.8. MCP-сервер для управления Nebula Meshlight (готово)
 
 Отдельный MCP-сервер `nebula-meshlight-mcp`, через который AI-клиенты (Claude Desktop, Cursor, OpenCode и другие MCP-совместимые приложения) управляют control plane через штатный API NML.
 
@@ -98,7 +98,7 @@
 3. 3.5 Backup/export/import — готово.
 4. 3.7a Docker/Windows headless — готово (`v0.5.0`).
 5. 3.7b GUI-компаньон (Fyne) — готово (проверено на EndeavourOS).
-6. 3.8 MCP-сервер управления NML — реализовано (3.8a/3.8b/3.8c).
+6. 3.8 MCP-сервер управления NML — готово (3.8a/3.8b/3.8c).
 7. 3.7c Передача ОС/архитектуры агентом — готово (нужна для платформенных обновлений 3.6).
 8. 3.6 Signed releases + staged rollout (включая Windows self-update).
 
