@@ -131,6 +131,7 @@ export default function MapPage() {
     to: string
     labels: string[]
   } | null>(null)
+  const [showPeerList, setShowPeerList] = useState(false)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [overrides, setOverrides] = useState<Record<number, Point>>({})
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -142,6 +143,7 @@ export default function MapPage() {
     setOverrides({})
     setSelectedId(null)
     setSelectedEdge(null)
+    setShowPeerList(false)
   }, [network?.id])
 
   const map = useMemo(() => {
@@ -408,6 +410,7 @@ export default function MapPage() {
     if (drag.kind === 'pan') {
       setSelectedId(null)
       setSelectedEdge(null)
+      setShowPeerList(false)
     } else if (drag.nodeId !== undefined) {
       setSelectedId(drag.nodeId)
     }
@@ -419,6 +422,7 @@ export default function MapPage() {
       return
     }
     setSelectedEdge(null)
+    setShowPeerList(false)
     setSelectedId(peerId)
   }
 
@@ -436,13 +440,24 @@ export default function MapPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page map-page">
       <div className="page-head">
         <div>
           <h1>{t('Карта сети')}</h1>
           <p className="muted">{t('Узлы, политики и маршруты. Клик по узлу открывает карточку.')}</p>
         </div>
         <div className="head-actions">
+          <button
+            className="btn"
+            aria-expanded={showPeerList}
+            onClick={() => {
+              setSelectedId(null)
+              setSelectedEdge(null)
+              setShowPeerList((visible) => !visible)
+            }}
+          >
+            {t("Peer'ы")}
+          </button>
           <button className="btn" onClick={() => void reload()}>
             {t('Обновить')}
           </button>
@@ -450,64 +465,10 @@ export default function MapPage() {
       </div>
       <ErrorBox error={error} />
 
-      <div className="map-controls">
-        <div className="map-filter-group">
-          <label className="map-chip-toggle">
-            <input
-              type="checkbox"
-              checked={showDiscovery}
-              onChange={(e) => setShowDiscovery(e.target.checked)}
-            />
-            {t('Связи discovery')}
-          </label>
-          <label className="map-chip-toggle">
-            <input
-              type="checkbox"
-              checked={showPolicies}
-              onChange={(e) => setShowPolicies(e.target.checked)}
-            />
-            {t('Политики')}
-          </label>
-          <label className="map-chip-toggle">
-            <input
-              type="checkbox"
-              checked={showResources}
-              onChange={(e) => setShowResources(e.target.checked)}
-            />
-            {t('Ресурсы')}
-          </label>
-          <label className="map-chip-toggle">
-            <input
-              type="checkbox"
-              checked={showRoutes}
-              onChange={(e) => setShowRoutes(e.target.checked)}
-            />
-            {t('Exit-узлы')}
-          </label>
-          <label className="map-chip-toggle">
-            <input
-              type="checkbox"
-              checked={showPolicyLabels}
-              onChange={(e) => setShowPolicyLabels(e.target.checked)}
-            />
-            {t('Подписи политик')}
-          </label>
-        </div>
-        <span className="legend map-legend">
-          <span className="legend-dot dot-peer" /> Peer
-          <span className="legend-dot dot-lighthouse" /> Lighthouse
-          <span className="legend-dot dot-relay" /> Relay
-          <span className="legend-item legend-dash" /> Discovery
-          <span className="legend-item legend-policy" /> {t('Политика')}
-          <span className="legend-item legend-route" /> {t('Маршрут')}
-        </span>
-      </div>
-
       {loading && !data ? (
         <Loading />
       ) : data && map ? (
-        <div className="map-layout">
-          <div className="map-wrap card">
+        <div className="map-stage card">
             {map.activePeers.length === 0 ? (
               <div className="empty-state">
                 <h2>{t("В сети пока нет peer'ов")}</h2>
@@ -515,6 +476,62 @@ export default function MapPage() {
               </div>
             ) : (
               <>
+                <div className="map-overlay-panel">
+          <div className="map-filter-group">
+            <label className="map-chip-toggle">
+              <input
+                type="checkbox"
+                checked={showDiscovery}
+                onChange={(e) => setShowDiscovery(e.target.checked)}
+              />
+              {t('Связи discovery')}
+            </label>
+            <label className="map-chip-toggle">
+              <input
+                type="checkbox"
+                checked={showPolicies}
+                onChange={(e) => setShowPolicies(e.target.checked)}
+              />
+              {t('Политики')}
+            </label>
+            <label className="map-chip-toggle">
+              <input
+                type="checkbox"
+                checked={showResources}
+                onChange={(e) => setShowResources(e.target.checked)}
+              />
+              {t('Ресурсы')}
+            </label>
+            <label className="map-chip-toggle">
+              <input
+                type="checkbox"
+                checked={showRoutes}
+                onChange={(e) => setShowRoutes(e.target.checked)}
+              />
+              {t('Exit-узлы')}
+            </label>
+            <label className="map-chip-toggle">
+              <input
+                type="checkbox"
+                checked={showPolicyLabels}
+                onChange={(e) => setShowPolicyLabels(e.target.checked)}
+              />
+              {t('Подписи политик')}
+            </label>
+          </div>
+                  <details className="map-legend-details">
+                    <summary>{t('Легенда')}</summary>
+          <span className="legend map-legend">
+            <span className="legend-dot dot-peer" /> Peer
+            <span className="legend-dot dot-lighthouse" /> Lighthouse
+            <span className="legend-dot dot-relay" /> Relay
+            <span className="legend-item legend-dash" /> Discovery
+            <span className="legend-item legend-policy" /> {t('Политика')}
+            <span className="legend-item legend-route" /> {t('Маршрут')}
+          </span>
+                  </details>
+                </div>
+
                 <div className="map-summary">
                   <span className="map-stat">
                     <span className="legend-dot dot-online" />{' '}
@@ -634,6 +651,7 @@ export default function MapPage() {
                           const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
                             event.stopPropagation()
                             setSelectedId(null)
+                            setShowPeerList(false)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -717,6 +735,7 @@ export default function MapPage() {
                           const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
                             event.stopPropagation()
                             setSelectedId(null)
+                            setShowPeerList(false)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -977,8 +996,8 @@ export default function MapPage() {
                 </svg>
               </>
             )}
-          </div>
-          <aside className="card map-side">
+          {selectedEdge || selectedPeer || showPeerList ? (
+          <aside className="map-popup card">
             {selectedEdge ? (
               <>
                 <div className="map-side-head">
@@ -1018,12 +1037,18 @@ export default function MapPage() {
                   network={network}
                 />
               </>
-            ) : (
+            ) : showPeerList ? (
               <div className="map-side-empty">
-                <h2>{t("Карточка peer'а")}</h2>
-                <p className="muted">
-                  {t('Выберите peer на карте или в списке.')}
-                </p>
+                <div className="map-side-head">
+                  <h2>{t("Peer'ы")}</h2>
+                  <button
+                    className="icon-btn"
+                    onClick={() => setShowPeerList(false)}
+                    aria-label={t('Закрыть')}
+                  >
+                    ×
+                  </button>
+                </div>
                 <ul className="map-peer-list">
                   {map?.activePeers.map((peer) => (
                     <li key={peer.id}>
@@ -1032,6 +1057,7 @@ export default function MapPage() {
                         className="map-peer-item"
                         onClick={() => {
                           setSelectedEdge(null)
+                          setShowPeerList(false)
                           setSelectedId(peer.id)
                         }}
                       >
@@ -1051,8 +1077,9 @@ export default function MapPage() {
                   </p>
                 </div>
               </div>
-            )}
+            ) : null}
           </aside>
+          ) : null}
         </div>
       ) : null}
     </div>
