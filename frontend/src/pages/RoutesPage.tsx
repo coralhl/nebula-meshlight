@@ -58,8 +58,9 @@ export default function RoutesPage() {
       </div>
       <ErrorBox error={actionError || error} />
 
-      <div className="card">
-        <h2>{t('Создать exit node')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать exit node')}</summary>
+        
         <RouteForm
           networkId={network.id}
           groups={groups}
@@ -67,7 +68,7 @@ export default function RoutesPage() {
           onSaved={() => void reload()}
           onReissue={reissue}
         />
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список exit nodes')}</h2>

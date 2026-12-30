@@ -54,8 +54,9 @@ export default function GroupsPage() {
       </div>
       <ErrorBox error={actionError || error} />
 
-      <div className="card">
-        <h2>{t('Создать группу')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать группу')}</summary>
+        
         <form className="form-grid" onSubmit={onCreate}>
           <label>
             {t('Имя')}
@@ -76,7 +77,7 @@ export default function GroupsPage() {
             </button>
           </div>
         </form>
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список групп')}</h2>

@@ -212,10 +212,9 @@ p {
 }
 
 .brand-copy small {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--sidebar-muted);
 }
 
@@ -246,10 +245,9 @@ p {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   color: var(--sidebar-muted);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -327,10 +325,9 @@ p {
 }
 
 .nav-group-title {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .nav-chevron {
@@ -473,6 +470,8 @@ p {
   flex: 1;
   min-width: 0;
   padding: 30px 34px 56px;
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 26px 26px;
 }
 
 .page {
@@ -509,7 +508,7 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px 22px;
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
 
 .stat-grid {
@@ -525,19 +524,11 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 20px;
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
 
 .stat-card::after {
-  content: '';
-  position: absolute;
-  top: -40px;
-  right: -40px;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--primary-soft), transparent 70%);
-  pointer-events: none;
+  display: none;
 }
 
 .stat-value {
@@ -549,11 +540,10 @@ p {
 }
 
 .stat-label {
-  margin-top: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--muted);
 }
 
@@ -572,10 +562,9 @@ table {
 
 th {
   text-align: left;
-  font-size: 11px;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--muted);
   padding: 10px 12px;
   background: var(--surface-2);
@@ -2654,4 +2643,38 @@ textarea:focus-visible {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+.create-details > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 650;
+  list-style: none;
+}
+
+.create-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.create-details > summary::after {
+  content: '+';
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.create-details[open] > summary {
+  margin-bottom: 16px;
+}
+
+.create-details[open] > summary::after {
+  content: '−';
+}
+
+.settings-save-bar {
+  box-shadow: var(--shadow);
 }

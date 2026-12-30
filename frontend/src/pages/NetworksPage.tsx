@@ -85,8 +85,9 @@ export default function NetworksPage() {
       </div>
       <ErrorBox error={error || casError || peersError} />
 
-      <div className="card">
-        <h2>{t('Создать сеть')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать сеть')}</summary>
+        
         {cas.length === 0 ? (
           <p className="muted">
             {t('Сначала создайте CA в разделе')} <Link to="/cas">CA</Link>.
@@ -132,7 +133,7 @@ export default function NetworksPage() {
             </div>
           </form>
         )}
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Все сети')}</h2>

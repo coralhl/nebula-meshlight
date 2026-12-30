@@ -137,8 +137,9 @@ export default function InvitationsPage() {
         </div>
       ) : null}
 
-      <div className="card">
-        <h2>{t('Создать приглашение')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать приглашение')}</summary>
+        
         <form className="form-grid" onSubmit={onCreate}>
           <label>
             {t('Роль')}
@@ -184,7 +185,7 @@ export default function InvitationsPage() {
             </button>
           </div>
         </form>
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Приглашения')}</h2>

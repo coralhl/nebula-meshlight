@@ -85,8 +85,9 @@ export default function ResourcesPage() {
       <ErrorBox error={actionError || error} />
       {notice ? <div className="notice-box">{notice}</div> : null}
 
-      <div className="card">
-        <h2>{t('Создать ресурс')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать ресурс')}</summary>
+        
         <ResourceForm
           networkId={network.id}
           peers={peers}
@@ -94,7 +95,7 @@ export default function ResourcesPage() {
           onReissue={reissue}
           onSaved={() => void reload()}
         />
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список ресурсов')}</h2>

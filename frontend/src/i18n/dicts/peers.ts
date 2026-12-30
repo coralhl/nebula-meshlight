@@ -74,7 +74,7 @@ const dict: Record<string, string> = {
   'Клик по узлу открывает карточку, колесо мыши меняет масштаб.': 'Click a node to open its card; use the mouse wheel to zoom.',
   'Узлы, политики и маршруты. Клик по узлу открывает карточку.': 'Nodes, policies and routes. Click a node to open its card.',
   '{online} онлайн из {total}': '{online} online of {total}',
-  '{resources} ресурсов · {routes} маршрутов': '{resources} resources · {routes} routes',
+  '{resources} ресурсов, {routes} маршрутов': '{resources} resources, {routes} routes',
   'Отдалить': 'Zoom out',
   'Сбросить вид и раскладку': 'Reset view and layout',
   'Сброс': 'Reset',

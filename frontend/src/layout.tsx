@@ -376,7 +376,7 @@ export default function Layout() {
             <img src="/icons/icon-192.png" alt="" className="brand-logo" />
             <span className="brand-copy">
               <strong>Nebula Meshlight</strong>
-              <small>NML · control plane</small>
+              <small>Control plane</small>
             </span>
           </div>
         </div>

@@ -59,10 +59,11 @@ export default function DnsPage() {
         </p>
       )}
 
-      <div className="card">
-        <h2>{t('Создать DNS-запись')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать DNS-запись')}</summary>
+        
         <DnsForm networkId={network.id} peers={peers} onSaved={() => void reload()} />
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список записей')}</h2>

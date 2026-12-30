@@ -108,8 +108,9 @@ export default function PoliciesPage() {
       </div>
       <ErrorBox error={actionError || error} />
 
-      <div className="card">
-        <h2>{t('Создать политику')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать политику')}</summary>
+        
         <PolicyForm
           networkId={network.id}
           groups={groups}
@@ -117,7 +118,7 @@ export default function PoliciesPage() {
           resourceGroups={resourceGroups}
           onSaved={() => void reload()}
         />
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список политик')}</h2>

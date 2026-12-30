@@ -532,7 +532,7 @@ export default function MapPage() {
                   </span>
                   <span className="map-stat">
                     <span className="legend-dot dot-route" />{' '}
-                    {t('{resources} ресурсов · {routes} маршрутов', {
+                    {t('{resources} ресурсов, {routes} маршрутов', {
                       resources: data.resources.length,
                       routes: data.routes.length,
                     })}

@@ -109,7 +109,7 @@ export default function BackupPage() {
               </span>
             </p>
             <div className="muted small">
-              {COUNT_LABELS.map(([key, label]) => `${t(label)}: ${data.counts[key] ?? 0}`).join(' · ')}
+              {COUNT_LABELS.map(([key, label]) => `${t(label)}: ${data.counts[key] ?? 0}`).join(', ')}
             </div>
             {!data.can_import ? (
               <p className="muted small">

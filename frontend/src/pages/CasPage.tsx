@@ -46,8 +46,9 @@ export default function CasPage() {
       </div>
       <ErrorBox error={actionError || error} />
 
-      <div className="card">
-        <h2>{t('Создать CA')}</h2>
+      <details className="card create-details">
+        <summary>{t('Создать CA')}</summary>
+        
         <form className="form-grid" onSubmit={onCreate}>
           <label>
             {t('Имя')}
@@ -70,7 +71,7 @@ export default function CasPage() {
             </button>
           </div>
         </form>
-      </div>
+      </details>
 
       <div className="card">
         <h2>{t('Список CA')}</h2>

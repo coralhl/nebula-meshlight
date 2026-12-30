@@ -25,13 +25,13 @@ export default function OverviewPage() {
         <div>
           <h1>{network.name}</h1>
           <p className="muted">
-            {network.cidr} · DNS: {network.dns_domain || t('не задан')}
+            {network.cidr}, DNS: {network.dns_domain || t('не задан')}
             {status ? (
               <span
                 className="overview-state-version"
                 title={t('Версия состояния')}
               >
-                {' '}· v{status.state_version}
+                {', '}v{status.state_version}
               </span>
             ) : null}
           </p>

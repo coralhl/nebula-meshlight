@@ -166,7 +166,7 @@ function detailsText(details: Record<string, unknown> | null, t: TFunction): str
     if (key === 'to_version' && details.from_version === undefined) continue
     parts.push(`${labels[key] ?? key}: ${formatDetailValue(key, value, t)}`)
   }
-  return parts.length > 0 ? parts.join(' · ') : '—'
+  return parts.length > 0 ? parts.join('; ') : '—'
 }
 
 function formatAuditDate(value: string): string {

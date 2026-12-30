@@ -655,8 +655,8 @@ export default function UpdatesPage() {
                 <span className="muted small">
                   {t('Версия пакета: {version}', {
                     version: updates.nebula_agent.installed ?? '—',
-                  })}{' '}
-                  · {t('актуально {upToDate}, устарело {outdated}, неизвестно {unknown}', {
+                  })}{'; '}
+                  {t('актуально {upToDate}, устарело {outdated}, неизвестно {unknown}', {
                     upToDate: updates.peers.up_to_date,
                     outdated: updates.peers.outdated,
                     unknown: updates.peers.unknown,

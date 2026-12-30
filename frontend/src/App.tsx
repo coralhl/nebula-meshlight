@@ -1,31 +1,33 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useI18n } from './i18n'
 import { AuthProvider, useAuth } from './auth'
 import Layout from './layout'
-import AuditPage from './pages/AuditPage'
-import BackupPage from './pages/BackupPage'
-import CasPage from './pages/CasPage'
-import CertificatesPage from './pages/CertificatesPage'
-import DnsPage from './pages/DnsPage'
-import GroupsPage from './pages/GroupsPage'
-import InstallPage from './pages/InstallPage'
-import InvitationsPage from './pages/InvitationsPage'
-import InviteAcceptPage from './pages/InviteAcceptPage'
-import LoginPage from './pages/LoginPage'
-import MapPage from './pages/MapPage'
-import NetworksPage from './pages/NetworksPage'
-import OverviewPage from './pages/OverviewPage'
-import PeersPage from './pages/PeersPage'
-import PoliciesPage from './pages/PoliciesPage'
-import ResourcesPage from './pages/ResourcesPage'
-import RoutesPage from './pages/RoutesPage'
-import SettingsPage from './pages/SettingsPage'
-import SetupKeysPage from './pages/SetupKeysPage'
-import UpdatesPage from './pages/UpdatesPage'
-import UsersPage from './pages/UsersPage'
-import SecurityPage from './pages/SecurityPage'
-import SetupWizard from './pages/SetupWizard'
 import { StepUpProvider } from './stepup'
+
+const AuditPage = lazy(() => import('./pages/AuditPage'))
+const BackupPage = lazy(() => import('./pages/BackupPage'))
+const CasPage = lazy(() => import('./pages/CasPage'))
+const CertificatesPage = lazy(() => import('./pages/CertificatesPage'))
+const DnsPage = lazy(() => import('./pages/DnsPage'))
+const GroupsPage = lazy(() => import('./pages/GroupsPage'))
+const InstallPage = lazy(() => import('./pages/InstallPage'))
+const InvitationsPage = lazy(() => import('./pages/InvitationsPage'))
+const InviteAcceptPage = lazy(() => import('./pages/InviteAcceptPage'))
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const MapPage = lazy(() => import('./pages/MapPage'))
+const NetworksPage = lazy(() => import('./pages/NetworksPage'))
+const OverviewPage = lazy(() => import('./pages/OverviewPage'))
+const PeersPage = lazy(() => import('./pages/PeersPage'))
+const PoliciesPage = lazy(() => import('./pages/PoliciesPage'))
+const ResourcesPage = lazy(() => import('./pages/ResourcesPage'))
+const RoutesPage = lazy(() => import('./pages/RoutesPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const SetupKeysPage = lazy(() => import('./pages/SetupKeysPage'))
+const UpdatesPage = lazy(() => import('./pages/UpdatesPage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+const SecurityPage = lazy(() => import('./pages/SecurityPage'))
+const SetupWizard = lazy(() => import('./pages/SetupWizard'))
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -38,9 +40,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const { t } = useI18n()
   return (
     <BrowserRouter>
       <AuthProvider>
+        <Suspense fallback={<div className="centered muted">{t('Загрузка...')}</div>}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/invite/:token" element={<InviteAcceptPage />} />
@@ -77,6 +81,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   )
