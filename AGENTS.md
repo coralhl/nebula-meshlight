@@ -10,7 +10,7 @@ Components:
 - `frontend/` — React + TypeScript + Vite web UI. Built into `frontend/dist` and served by FastAPI.
 - `agent/` — Go peer agent (`nebula-agent`): enroll, state polling, config apply/reload, DNS server on lighthouse, systemd-resolved / gateway / exit routing, self-update.
 - `bin/` — local Linux amd64 binaries `nebula`, `nebula-cert`, `nebula-agent` (ignored by git; needed by tests, install routes and Docker build).
-- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema`; current head is `0005_rbac`.
+- `backend/alembic/` — database migrations. Baseline schema is `0001_initial_schema`; current head is `0006_totp`.
 - `deploy/` — `nebula-meshlight.service` (user systemd unit), Docker entrypoint и пример стека `deploy/stack/compose.yaml`.
 - `docs/` — deployment and user guides.
 - `backend/tests/` — pytest API/model/security tests and `backend/tests/e2e/agent_e2e.py` (requires root and `/dev/net/tun`).

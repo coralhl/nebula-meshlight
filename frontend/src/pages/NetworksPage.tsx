@@ -4,12 +4,14 @@ import { api } from '../api'
 import type { CA, Network, Peer } from '../types'
 import type { LayoutContext } from '../layout'
 import { ErrorBox, Loading, Modal, formatDate, useAsync } from '../components/ui'
+import { StepUpCancelled, useStepUp } from '../stepup'
 import { useI18n } from '../i18n'
 
 export default function NetworksPage() {
   const { networks, selectNetwork, reloadNetworks } = useOutletContext<LayoutContext>()
   const { t } = useI18n()
   const navigate = useNavigate()
+  const { requestStepUp } = useStepUp()
   const { data: casPage, error: casError } = useAsync(() => api.listCas(), [])
   const cas: CA[] = casPage?.items ?? []
   const [error, setError] = useState<unknown>(null)
@@ -65,10 +67,11 @@ export default function NetworksPage() {
     if (!window.confirm(t('Удалить сеть «{name}»?', { name: network.name }))) return
     setError(null)
     try {
-      await api.deleteNetwork(network.id)
+      const stepUpToken = await requestStepUp()
+      await api.deleteNetwork(network.id, stepUpToken)
       await reloadNetworks()
     } catch (err) {
-      setError(err)
+      if (!(err instanceof StepUpCancelled)) setError(err)
     }
   }
 
@@ -232,6 +235,7 @@ function NetworkPeersModal({
   onConnect: () => void
 }) {
   const { t } = useI18n()
+  const { requestStepUp } = useStepUp()
   const [error, setError] = useState<unknown>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
@@ -248,10 +252,11 @@ function NetworkPeersModal({
     setError(null)
     setBusyId(peer.id)
     try {
-      await api.revokePeer(network.id, peer.id)
+      const stepUpToken = await requestStepUp()
+      await api.revokePeer(network.id, peer.id, stepUpToken)
       onRevoked()
     } catch (err) {
-      setError(err)
+      if (!(err instanceof StepUpCancelled)) setError(err)
     } finally {
       setBusyId(null)
     }

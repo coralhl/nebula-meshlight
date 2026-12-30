@@ -23,10 +23,12 @@ import {
 } from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
+import { StepUpCancelled, useStepUp } from '../stepup'
 
 export default function PeersPage() {
   const { network } = useOutletContext<LayoutContext>()
   const { t } = useI18n()
+  const { requestStepUp } = useStepUp()
   const { data, error, loading, reload } = useAsync(
     async () => {
       if (!network) return null
@@ -90,11 +92,26 @@ export default function PeersPage() {
     }
     setActionError(null)
     try {
-      const result = await api.rotatePeerToken(network!.id, peer.id)
+      const stepUpToken = await requestStepUp()
+      const result = await api.rotatePeerToken(network!.id, peer.id, stepUpToken)
       setTokenPeer({ peer, token: result.agent_token })
       await reload()
     } catch (err) {
-      setActionError(err)
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    }
+  }
+
+  async function revoke(peer: Peer) {
+    if (!window.confirm(t('Отозвать peer {name}?', { name: peer.name }))) return
+    setActionError(null)
+    setNotice(null)
+    try {
+      const stepUpToken = await requestStepUp()
+      await api.revokePeer(network!.id, peer.id, stepUpToken)
+      setNotice(t('Peer {name} отозван', { name: peer.name }))
+      await reload()
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
     }
   }
 
@@ -279,16 +296,7 @@ export default function PeersPage() {
                           </button>
                           <button
                             className="btn btn-sm btn-danger"
-                            onClick={() => {
-                              if (
-                                window.confirm(t('Отозвать peer {name}?', { name: peer.name }))
-                              ) {
-                                void runAction(
-                                  () => api.revokePeer(network.id, peer.id),
-                                  t('Peer {name} отозван', { name: peer.name }),
-                                )
-                              }
-                            }}
+                            onClick={() => void revoke(peer)}
                           >
                             {t('Отозвать')}
                           </button>
@@ -371,6 +379,7 @@ function LogsModal({
   onClose: () => void
 }) {
   const { t } = useI18n()
+  const { requestStepUp } = useStepUp()
   const { data, error, loading, reload } = useAsync(
     () => api.getPeerLogs(networkId, peer.id),
     [networkId, peer.id],

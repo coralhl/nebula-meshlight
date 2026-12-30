@@ -74,8 +74,16 @@ def user_headers(session_factory):
         session.commit()
         admin_id, user_id = admin.id, user.id
 
-    def headers_for(user_id: int) -> dict[str, str]:
+    def headers_for(user_id: int, *, step_up: bool = False) -> dict[str, str]:
         token = create_access_token({"sub": str(user_id)})
-        return {"Authorization": f"Bearer {token}"}
+        headers = {"Authorization": f"Bearer {token}"}
+        if step_up:
+            headers["X-Step-Up-Token"] = create_access_token(
+                {"sub": str(user_id), "purpose": "step_up"}
+            )
+        return headers
 
-    return {"admin": headers_for(admin_id), "user": headers_for(user_id)}
+    return {
+        "admin": headers_for(admin_id, step_up=True),
+        "user": headers_for(user_id),
+    }

@@ -1,7 +1,7 @@
 """Shared FastAPI dependencies for the v1 admin API."""
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import (
     HTTPAuthorizationCredentials,
     HTTPBearer,
@@ -39,6 +39,14 @@ def get_current_user(
             "Invalid token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+    if payload.get("purpose") in ("mfa_pending", "step_up"):
+        raise ApiError(
+            401,
+            "unauthorized",
+            "Invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     user = db.get(models.User, uid)
     if not user:
@@ -131,6 +139,59 @@ def require_network_write(
     if not has_network_access(db, user, network_id, write=True):
         raise ApiError(403, "forbidden", "Network write access required")
     return user
+
+
+STEP_UP_HEADER = "X-Step-Up-Token"
+
+
+def check_step_up(request: Request, user: models.User, db: Session) -> None:
+    """Require a valid, short-lived step-up token for the current user."""
+    token = request.headers.get(STEP_UP_HEADER)
+    if not token:
+        raise ApiError(
+            403, "step_up_required", "Step-up authentication required"
+        )
+    try:
+        payload = jwt.decode(
+            token, get_jwt_secret(db), algorithms=[ALGORITHM]
+        )
+        if payload.get("purpose") != "step_up":
+            raise ValueError("wrong purpose")
+        if int(payload.get("sub")) != user.id:
+            raise ValueError("wrong user")
+    except Exception as exc:  # noqa: BLE001
+        raise ApiError(
+            403,
+            "step_up_required",
+            "Step-up token is invalid or expired",
+        ) from exc
+
+
+def require_step_up_user(
+    request: Request,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> models.User:
+    check_step_up(request, user, db)
+    return user
+
+
+def require_admin_step_up(
+    request: Request,
+    admin: models.User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> models.User:
+    check_step_up(request, admin, db)
+    return admin
+
+
+def require_network_write_step_up(
+    request: Request,
+    admin: models.User = Depends(require_network_write),
+    db: Session = Depends(get_db),
+) -> models.User:
+    check_step_up(request, admin, db)
+    return admin
 
 
 def get_current_agent(

@@ -37,6 +37,7 @@ def test_auth_me_available_to_any_authenticated_user(client, user_headers):
         "is_admin": False,
         "role": "viewer",
         "network_ids": [],
+        "totp_enabled": False,
     }
 
     unauth = client.get("/api/v1/auth/me")

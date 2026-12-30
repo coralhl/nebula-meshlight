@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
-from app.deps import get_current_admin
+from app.deps import get_current_admin, require_admin_step_up
 
 router = APIRouter()
 
@@ -54,7 +54,7 @@ def get_ca(
 def delete_ca(
     ca_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_admin_step_up),
 ):
     ca = crud.ca.get_ca(db, ca_id)
     crud.ca.delete_ca(db, ca_id)

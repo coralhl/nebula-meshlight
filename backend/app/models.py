@@ -521,6 +521,17 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    totp = relationship(
+        "UserTotp",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    recovery_codes = relationship(
+        "UserRecoveryCode",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __init__(self, **kwargs):
         if "role" not in kwargs:
@@ -534,6 +545,60 @@ class User(Base):
     @property
     def network_ids(self) -> list[int]:
         return sorted(permission.network_id for permission in self.permissions)
+
+    @property
+    def totp_enabled(self) -> bool:
+        return bool(self.totp and self.totp.confirmed_at is not None)
+
+
+class UserTotp(Base):
+    """Per-user TOTP secret; enabled once confirmed_at is set."""
+
+    __tablename__ = "user_totp"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_user_totp_user_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    secret_encrypted = Column(Text, nullable=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    user = relationship("User", back_populates="totp")
+
+
+class UserRecoveryCode(Base):
+    """One-time recovery code hash for a user's TOTP."""
+
+    __tablename__ = "user_recovery_codes"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "code_hash", name="uq_user_recovery_codes_user_hash"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code_hash = Column(String, nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    user = relationship("User", back_populates="recovery_codes")
 
 
 class UserNetworkPermission(Base):

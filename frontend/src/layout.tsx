@@ -212,6 +212,10 @@ const navGroups: { title: string; adminOnly?: boolean; items: NavItem[] }[] = [
     ],
   },
   {
+    title: 'Аккаунт',
+    items: [{ to: '/security', label: 'Безопасность', icon: 'certificates' }],
+  },
+  {
     title: 'Инфраструктура',
     adminOnly: true,
     items: [

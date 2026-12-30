@@ -13,6 +13,7 @@ export interface User {
   is_admin: boolean
   role: UserRole
   network_ids: number[]
+  totp_enabled: boolean
 }
 
 export interface Invitation {

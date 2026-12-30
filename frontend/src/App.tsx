@@ -22,7 +22,9 @@ import SettingsPage from './pages/SettingsPage'
 import SetupKeysPage from './pages/SetupKeysPage'
 import UpdatesPage from './pages/UpdatesPage'
 import UsersPage from './pages/UsersPage'
+import SecurityPage from './pages/SecurityPage'
 import SetupWizard from './pages/SetupWizard'
+import { StepUpProvider } from './stepup'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -45,7 +47,9 @@ export default function App() {
           <Route
             element={
               <RequireAuth>
-                <Layout />
+                <StepUpProvider>
+                  <Layout />
+                </StepUpProvider>
               </RequireAuth>
             }
           >
@@ -67,6 +71,7 @@ export default function App() {
             <Route path="audit" element={<AuditPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="invitations" element={<InvitationsPage />} />
+            <Route path="security" element={<SecurityPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

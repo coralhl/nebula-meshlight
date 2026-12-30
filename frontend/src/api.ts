@@ -64,11 +64,12 @@ function parseEnvelope(status: number, text: string): ApiError {
 
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; stepUpToken?: string } = {},
 ): Promise<T> {
   const headers = new Headers()
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (options.stepUpToken) headers.set('X-Step-Up-Token', options.stepUpToken)
   let body: BodyInit | undefined
   if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json')
@@ -82,7 +83,11 @@ async function request<T>(
   if (resp.status === 204) return undefined as T
   const text = await resp.text()
   if (!resp.ok) {
-    if (resp.status === 401 && !path.startsWith('/auth/login')) {
+    const isAuthProbe =
+      path.startsWith('/auth/login') ||
+      path.startsWith('/auth/2fa/verify') ||
+      path.startsWith('/v1/auth/step-up')
+    if (resp.status === 401 && !isAuthProbe) {
       clearToken()
       window.dispatchEvent(new Event('auth-expired'))
     }
@@ -91,7 +96,11 @@ async function request<T>(
   return (text ? JSON.parse(text) : undefined) as T
 }
 
-async function login(username: string, password: string): Promise<{ access_token: string }> {
+type LoginResult =
+  | { access_token: string; token_type: string }
+  | { mfa_required: true; pending_token: string; token_type: string }
+
+async function login(username: string, password: string): Promise<LoginResult> {
   const body = new URLSearchParams({ username, password })
   const resp = await fetch('/api/auth/login', {
     method: 'POST',
@@ -103,8 +112,19 @@ async function login(username: string, password: string): Promise<{ access_token
   return JSON.parse(text)
 }
 
+async function verifyTwoFactor(
+  pendingToken: string,
+  code: string,
+): Promise<{ access_token: string }> {
+  return request<{ access_token: string }>('/auth/2fa/verify', {
+    method: 'POST',
+    body: { pending_token: pendingToken, code },
+  })
+}
+
 export const api = {
   login,
+  verifyTwoFactor,
 
   setupStatus: () => request<SetupStatus>('/setup/status'),
   createFirstAdmin: (data: { username: string; password: string }) =>
@@ -116,7 +136,8 @@ export const api = {
     request<Page<CA>>(`/v1/cas?limit=${limit}&offset=${offset}`),
   createCa: (data: { name: string; valid_days?: number }) =>
     request<CA>('/v1/cas', { method: 'POST', body: data }),
-  deleteCa: (id: number) => request<void>(`/v1/cas/${id}`, { method: 'DELETE' }),
+  deleteCa: (id: number, stepUpToken?: string) =>
+    request<void>(`/v1/cas/${id}`, { method: 'DELETE', stepUpToken }),
 
   listNetworks: (limit = 200, offset = 0) =>
     request<Page<Network>>(`/v1/networks?limit=${limit}&offset=${offset}`),
@@ -124,7 +145,8 @@ export const api = {
     request<Network>('/v1/networks', { method: 'POST', body: data }),
   updateNetwork: (id: number, data: { name?: string; dns_domain?: string | null }) =>
     request<Network>(`/v1/networks/${id}`, { method: 'PATCH', body: data }),
-  deleteNetwork: (id: number) => request<void>(`/v1/networks/${id}`, { method: 'DELETE' }),
+  deleteNetwork: (id: number, stepUpToken?: string) =>
+    request<void>(`/v1/networks/${id}`, { method: 'DELETE', stepUpToken }),
   networkStatus: (id: number) => request<NetworkStatus>(`/v1/networks/${id}/status`),
 
   listGroups: (networkId: number) =>
@@ -192,11 +214,15 @@ export const api = {
     request<Peer>(`/v1/networks/${networkId}/peers/${peerId}/disable`, { method: 'POST' }),
   enablePeer: (networkId: number, peerId: number) =>
     request<Peer>(`/v1/networks/${networkId}/peers/${peerId}/enable`, { method: 'POST' }),
-  revokePeer: (networkId: number, peerId: number) =>
-    request<void>(`/v1/networks/${networkId}/peers/${peerId}`, { method: 'DELETE' }),
-  rotatePeerToken: (networkId: number, peerId: number) =>
+  revokePeer: (networkId: number, peerId: number, stepUpToken?: string) =>
+    request<void>(`/v1/networks/${networkId}/peers/${peerId}`, {
+      method: 'DELETE',
+      stepUpToken,
+    }),
+  rotatePeerToken: (networkId: number, peerId: number, stepUpToken?: string) =>
     request<{ agent_token: string }>(`/v1/networks/${networkId}/peers/${peerId}/rotate-token`, {
       method: 'POST',
+      stepUpToken,
     }),
   reissuePeerCert: (networkId: number, peerId: number) =>
     request<Peer>(`/v1/networks/${networkId}/peers/${peerId}/reissue-cert`, { method: 'POST' }),
@@ -393,6 +419,27 @@ export const api = {
       body: data,
     }),
 
+  stepUp: (password: string, code?: string) =>
+    request<{ step_up_token: string; expires_in_seconds: number }>('/v1/auth/step-up', {
+      method: 'POST',
+      body: { password, ...(code ? { code } : {}) },
+    }),
+  twoFactorStatus: () =>
+    request<{ totp_enabled: boolean; recovery_codes_remaining: number }>('/v1/auth/2fa/status'),
+  setupTwoFactor: () =>
+    request<{ secret: string; otpauth_uri: string }>('/v1/auth/2fa/setup', {
+      method: 'POST',
+    }),
+  enableTwoFactor: (code: string) =>
+    request<{ totp_enabled: boolean; recovery_codes: string[] }>('/v1/auth/2fa/enable', {
+      method: 'POST',
+      body: { code },
+    }),
+  disableTwoFactor: (stepUpToken: string) =>
+    request<{ totp_enabled: boolean; recovery_codes_remaining: number }>(
+      '/v1/auth/2fa/disable',
+      { method: 'POST', stepUpToken },
+    ),
   updateSettings: (
     data: Partial<{
       external_url: string | null
@@ -404,5 +451,11 @@ export const api = {
       nebula_bin: string | null
       nebula_cert_bin: string | null
     }>,
-  ) => request<SystemSettings>('/v1/settings', { method: 'PATCH', body: data }),
+    stepUpToken?: string,
+  ) =>
+    request<SystemSettings>('/v1/settings', {
+      method: 'PATCH',
+      body: data,
+      stepUpToken,
+    }),
 }

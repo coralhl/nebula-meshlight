@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import type { SystemSettings } from '../types'
 import { ErrorBox, Loading, formatDate, useAsync } from '../components/ui'
+import { StepUpCancelled, useStepUp } from '../stepup'
 
 function SourceBadge({ source }: { source: 'env' | 'settings' }) {
   const { t } = useI18n()
@@ -19,6 +20,7 @@ export default function SettingsPage() {
   const { t } = useI18n()
   const { logout } = useAuth()
   const navigate = useNavigate()
+  const { requestStepUp } = useStepUp()
   const { data, error, loading, reload } = useAsync<SystemSettings | null>(
     () => api.getSettings(),
     [],
@@ -53,16 +55,28 @@ export default function SettingsPage() {
     setBusy(true)
     try {
       const secretChanged = secretKey.trim().length > 0
-      await api.updateSettings({
-        external_url: externalUrl.trim() || null,
-        default_setup_key_ttl_hours: Number(setupKeyTtl),
-        agent_poll_interval_seconds: Number(pollInterval),
-        peer_cert_valid_days: Number(certValidDays),
-        access_token_expire_minutes: Number(accessTokenMinutes),
-        nebula_bin: nebulaBin.trim() || null,
-        nebula_cert_bin: nebulaCertBin.trim() || null,
-        ...(secretChanged ? { secret_key: secretKey.trim() } : {}),
-      })
+      let stepUpToken: string | undefined
+      if (secretChanged) {
+        try {
+          stepUpToken = await requestStepUp()
+        } catch (err) {
+          if (err instanceof StepUpCancelled) return
+          throw err
+        }
+      }
+      await api.updateSettings(
+        {
+          external_url: externalUrl.trim() || null,
+          default_setup_key_ttl_hours: Number(setupKeyTtl),
+          agent_poll_interval_seconds: Number(pollInterval),
+          peer_cert_valid_days: Number(certValidDays),
+          access_token_expire_minutes: Number(accessTokenMinutes),
+          nebula_bin: nebulaBin.trim() || null,
+          nebula_cert_bin: nebulaCertBin.trim() || null,
+          ...(secretChanged ? { secret_key: secretKey.trim() } : {}),
+        },
+        stepUpToken,
+      )
       if (secretChanged) {
         window.alert(t('SECRET_KEY изменён. Все текущие сессии завершены, войдите заново.'))
         logout()
@@ -89,12 +103,24 @@ export default function SettingsPage() {
     setNotice(null)
     const secretWasFromSettings = data?.secret_key_source === 'settings'
     try {
-      await api.updateSettings({
-        secret_key: null,
-        access_token_expire_minutes: null,
-        nebula_bin: null,
-        nebula_cert_bin: null,
-      })
+      let stepUpToken: string | undefined
+      if (secretWasFromSettings) {
+        try {
+          stepUpToken = await requestStepUp()
+        } catch (err) {
+          if (err instanceof StepUpCancelled) return
+          throw err
+        }
+      }
+      await api.updateSettings(
+        {
+          secret_key: null,
+          access_token_expire_minutes: null,
+          nebula_bin: null,
+          nebula_cert_bin: null,
+        },
+        stepUpToken,
+      )
       if (secretWasFromSettings) {
         window.alert(t('SECRET_KEY возвращён к значению из .env. Войдите заново.'))
         logout()
@@ -105,7 +131,7 @@ export default function SettingsPage() {
       setNotice(t('Значения из .env восстановлены'))
       await reload()
     } catch (err) {
-      setActionError(err)
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
     }
   }
 

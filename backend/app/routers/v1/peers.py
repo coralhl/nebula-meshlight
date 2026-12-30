@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.crud.common import get_network_or_404
 from app.database import get_db
-from app.deps import require_network_read, require_network_write
+from app.deps import require_network_read, require_network_write, require_network_write_step_up
 
 router = APIRouter()
 
@@ -133,7 +133,7 @@ def rotate_peer_token(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(require_network_write),
+    admin: models.User = Depends(require_network_write_step_up),
 ):
     token = crud.peers.rotate_peer_token(db, network_id, peer_id)
     crud.audit.record_event(
@@ -167,7 +167,7 @@ def revoke_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(require_network_write),
+    admin: models.User = Depends(require_network_write_step_up),
 ):
     peer = crud.peers.get_peer(db, network_id, peer_id)
     name = peer.name

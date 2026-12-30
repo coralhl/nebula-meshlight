@@ -300,7 +300,10 @@ function SetupGate({ onLoggedIn }: { onLoggedIn: () => Promise<void> }) {
     setBusy(true)
     setError(null)
     try {
-      await login(username, password)
+      const outcome = await login(username, password)
+      if (outcome.mfaRequired) {
+        throw new Error(t('Для входа в мастер отключите 2FA или используйте основной вход.'))
+      }
       await onLoggedIn()
     } catch (err) {
       setError(err)

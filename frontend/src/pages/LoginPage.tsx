@@ -6,11 +6,13 @@ import { ErrorBox } from '../components/ui'
 import { LanguageSwitch, useI18n } from '../i18n'
 
 export default function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, verify2fa } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [pendingToken, setPendingToken] = useState<string | null>(null)
+  const [code, setCode] = useState('')
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
 
@@ -35,7 +37,28 @@ export default function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      await login(username, password)
+      const outcome = await login(username, password)
+      if (outcome.mfaRequired && outcome.pendingToken) {
+        setPendingToken(outcome.pendingToken)
+        setPassword('')
+        setCode('')
+        return
+      }
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onVerify(e: FormEvent) {
+    e.preventDefault()
+    if (!pendingToken) return
+    setBusy(true)
+    setError(null)
+    try {
+      await verify2fa(pendingToken, code)
       navigate('/', { replace: true })
     } catch (err) {
       setError(err)
@@ -49,30 +72,64 @@ export default function LoginPage() {
       <div className="auth-lang">
         <LanguageSwitch />
       </div>
-      <form className="card login-card" onSubmit={onSubmit}>
-        <div className="brand brand-large">
-          <img src="/icons/icon-192.png" alt="" className="brand-logo" />
-          Nebula Meshlight
-        </div>
-        <p className="muted">{t('Вход в панель управления')}</p>
-        <ErrorBox error={error} />
-        <label>
-          {t('Логин')}
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus required />
-        </label>
-        <label>
-          {t('Пароль')}
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        <button className="btn btn-primary" type="submit" disabled={busy}>
-          {busy ? t('Вход...') : t('Войти')}
-        </button>
-      </form>
+      {pendingToken ? (
+        <form className="card login-card" onSubmit={onVerify}>
+          <div className="brand brand-large">
+            <img src="/icons/icon-192.png" alt="" className="brand-logo" />
+            Nebula Meshlight
+          </div>
+          <p className="muted">{t('Двухфакторная аутентификация')}</p>
+          <ErrorBox error={error} />
+          <label>
+            {t('Код 2FA или recovery code')}
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoFocus
+              required
+            />
+          </label>
+          <button className="btn btn-primary" type="submit" disabled={busy}>
+            {busy ? t('Проверка...') : t('Подтвердить')}
+          </button>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              setPendingToken(null)
+              setCode('')
+              setError(null)
+            }}
+          >
+            {t('Назад')}
+          </button>
+        </form>
+      ) : (
+        <form className="card login-card" onSubmit={onSubmit}>
+          <div className="brand brand-large">
+            <img src="/icons/icon-192.png" alt="" className="brand-logo" />
+            Nebula Meshlight
+          </div>
+          <p className="muted">{t('Вход в панель управления')}</p>
+          <ErrorBox error={error} />
+          <label>
+            {t('Логин')}
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus required />
+          </label>
+          <label>
+            {t('Пароль')}
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          <button className="btn btn-primary" type="submit" disabled={busy}>
+            {busy ? t('Вход...') : t('Войти')}
+          </button>
+        </form>
+      )}
     </div>
   )
 }

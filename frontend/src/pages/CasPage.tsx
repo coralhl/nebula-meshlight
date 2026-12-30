@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useI18n } from '../i18n'
 import { ErrorBox, Loading, formatDate, useAsync } from '../components/ui'
+import { StepUpCancelled, useStepUp } from '../stepup'
 
 export default function CasPage() {
   const { t } = useI18n()
+  const { requestStepUp } = useStepUp()
   const { data, error, loading, reload } = useAsync(() => api.listCas(), [])
   const [name, setName] = useState('')
   const [validDays, setValidDays] = useState('3650')
@@ -26,10 +28,11 @@ export default function CasPage() {
     if (!window.confirm(t('Удалить CA «{name}»?', { name: caName }))) return
     setActionError(null)
     try {
-      await api.deleteCa(id)
+      const stepUpToken = await requestStepUp()
+      await api.deleteCa(id, stepUpToken)
       await reload()
     } catch (err) {
-      setActionError(err)
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
     }
   }
 

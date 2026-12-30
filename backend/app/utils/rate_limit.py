@@ -54,3 +54,7 @@ class SlidingWindowRateLimiter:
 login_rate_limiter = SlidingWindowRateLimiter(
     max_attempts=5, window_seconds=300
 )
+
+two_factor_rate_limiter = SlidingWindowRateLimiter(
+    max_attempts=5, window_seconds=300
+)

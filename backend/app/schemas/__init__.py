@@ -15,7 +15,19 @@ from .agent import (
     ProbeTargetState,
     ResolverState,
 )
-from .auth import LoginResponse, UserOut, UserRole
+from .auth import (
+    LoginMfaResponse,
+    LoginResponse,
+    StepUpRequest,
+    StepUpResponse,
+    TwoFactorEnableRequest,
+    TwoFactorEnableResponse,
+    TwoFactorSetupResponse,
+    TwoFactorStatusResponse,
+    TwoFactorVerifyRequest,
+    UserOut,
+    UserRole,
+)
 from .audit import AuditEventOut, AuditEventPage
 from .ca import CACreate, CAOut
 from .common import Page, PatchModel, ORMModel, SchemaModel
@@ -92,6 +104,14 @@ __all__ = [
     "InvitationAccept",
     "LighthouseStatus",
     "LoginResponse",
+    "TwoFactorVerifyRequest",
+    "TwoFactorStatusResponse",
+    "TwoFactorSetupResponse",
+    "TwoFactorEnableResponse",
+    "TwoFactorEnableRequest",
+    "StepUpResponse",
+    "StepUpRequest",
+    "LoginMfaResponse",
     "NetworkCreate",
     "NetworkOut",
     "NetworkStatus",

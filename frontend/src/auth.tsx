@@ -2,10 +2,17 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { api, clearToken, getToken, setToken } from './api'
 import type { User } from './types'
 
+export interface LoginOutcome {
+  mfaRequired: boolean
+  pendingToken: string | null
+}
+
 interface AuthContextValue {
   user: User | null
   loading: boolean
-  login: (username: string, password: string) => Promise<void>
+  login: (username: string, password: string) => Promise<LoginOutcome>
+  verify2fa: (pendingToken: string, code: string) => Promise<void>
+  refreshUser: () => Promise<void>
   logout: () => void
 }
 
@@ -40,8 +47,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string): Promise<LoginOutcome> {
     const result = await api.login(username, password)
+    if ('mfa_required' in result && result.mfa_required) {
+      return { mfaRequired: true, pendingToken: result.pending_token }
+    }
+    if (!('access_token' in result)) {
+      throw new Error('Unexpected login response')
+    }
+    setToken(result.access_token)
+    try {
+      const me = await api.me()
+      setUser(me)
+      return { mfaRequired: false, pendingToken: null }
+    } catch (err) {
+      clearToken()
+      throw err
+    }
+  }
+
+  async function verify2fa(pendingToken: string, code: string) {
+    const result = await api.verifyTwoFactor(pendingToken, code)
     setToken(result.access_token)
     try {
       const me = await api.me()
@@ -52,13 +78,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function refreshUser() {
+    const me = await api.me()
+    setUser(me)
+  }
+
   function logout() {
     clearToken()
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, verify2fa, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   )

@@ -229,8 +229,23 @@ def test_settings_secrets_override_env_and_fallback(
         "nebula_bin": "/custom/bin/nebula",
         "nebula_cert_bin": "/custom/bin/nebula-cert",
     }
-    updated = client.patch(
+    missing_step_up = client.patch(
         "/api/v1/settings", json=new_paths, headers=headers
+    )
+    assert missing_step_up.status_code == 403
+    assert missing_step_up.json()["code"] == "step_up_required"
+    step_up = client.post(
+        "/api/v1/auth/step-up",
+        json={"password": "correct-horse"},
+        headers=headers,
+    )
+    assert step_up.status_code == 200, step_up.text
+    step_headers = {
+        **headers,
+        "X-Step-Up-Token": step_up.json()["step_up_token"],
+    }
+    updated = client.patch(
+        "/api/v1/settings", json=new_paths, headers=step_headers
     )
     assert updated.status_code == 200, updated.text
     body = updated.json()
@@ -265,6 +280,12 @@ def test_settings_secrets_override_env_and_fallback(
     assert 120 <= remaining <= 330
     new_headers = {"Authorization": f"Bearer {new_token}"}
 
+    reset_step_up = client.post(
+        "/api/v1/auth/step-up",
+        json={"password": "correct-horse"},
+        headers=new_headers,
+    )
+    assert reset_step_up.status_code == 200, reset_step_up.text
     reset = client.patch(
         "/api/v1/settings",
         json={
@@ -273,7 +294,10 @@ def test_settings_secrets_override_env_and_fallback(
             "nebula_bin": None,
             "nebula_cert_bin": None,
         },
-        headers=new_headers,
+        headers={
+            **new_headers,
+            "X-Step-Up-Token": reset_step_up.json()["step_up_token"],
+        },
     )
     assert reset.status_code == 200, reset.text
     body = reset.json()

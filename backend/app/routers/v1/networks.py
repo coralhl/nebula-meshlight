@@ -10,6 +10,7 @@ from app.deps import (
     get_current_admin,
     get_current_user,
     is_system_admin,
+    require_admin_step_up,
     require_network_read,
     require_network_write,
 )
@@ -95,7 +96,7 @@ def update_network(
 def delete_network(
     network_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(get_current_admin),
+    admin: models.User = Depends(require_admin_step_up),
 ):
     network = crud.networks.get_network_or_404(db, network_id)
     name = network.name
