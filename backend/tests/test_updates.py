@@ -20,6 +20,18 @@ def test_updates_endpoint(client, user_headers, session_factory, monkeypatch):
         "app.crud.updates.fetch_latest_nebula_release",
         lambda: ("99.0.0", None),
     )
+
+    def fake_binary_info(path, version_args, name):
+        installed = "1.12.0" if name in ("nebula", "nebula-cert") else "0.2.0"
+        return {
+            "name": name,
+            "installed": installed,
+            "sha256": "a" * 64,
+            "size": 1024,
+            "path": str(path),
+        }
+
+    monkeypatch.setattr("app.crud.updates._binary_info", fake_binary_info)
     with session_factory() as session:
         ca = models.CA(
             name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp"
@@ -72,7 +84,17 @@ def test_updates_endpoint(client, user_headers, session_factory, monkeypatch):
     assert forbidden.status_code == 403
 
 
-def test_agent_updates_endpoint(client, session_factory):
+def test_agent_updates_endpoint(client, session_factory, monkeypatch):
+    monkeypatch.setattr(
+        "app.crud.updates.get_agent_binary_info",
+        lambda: {
+            "name": "nebula-agent",
+            "installed": "0.3.0",
+            "sha256": "b" * 64,
+            "size": 2048,
+            "path": "/tmp/nebula-agent",
+        },
+    )
     with session_factory() as session:
         ca = models.CA(
             name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp"
