@@ -2777,7 +2777,7 @@ textarea:focus-visible {
   bottom: 14px;
   right: 14px;
   z-index: 20;
-  width: 360px;
+  width: 420px;
   max-width: calc(100% - 28px);
   max-height: calc(100% - 120px);
   overflow-y: auto;
@@ -2820,5 +2820,53 @@ textarea:focus-visible {
     bottom: 10px;
     width: auto;
     max-height: 58%;
+  }
+}
+.peer-card-compact .peer-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.peer-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.peer-info-item.wide {
+  grid-column: 1 / -1;
+}
+
+.peer-info-item > span:last-child {
+  overflow-wrap: anywhere;
+}
+
+.peer-info-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.peer-card-compact h4 {
+  margin: 12px 0 6px;
+}
+
+.peer-card-compact .simple-list li {
+  padding: 7px 9px;
+}
+
+.peer-card-compact .peer-empty-note {
+  margin: 10px 0 0;
+}
+
+@media (max-width: 560px) {
+  .peer-card-compact .peer-info-grid {
+    grid-template-columns: 1fr;
   }
 }

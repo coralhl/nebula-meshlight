@@ -16,6 +16,7 @@ export function PeerCardContent({
   resources = [],
   resourceGroups = [],
   network,
+  compact = false,
 }: {
   peer: Peer
   groups: Group[]
@@ -24,12 +25,194 @@ export function PeerCardContent({
   resources?: Resource[]
   resourceGroups?: ResourceGroup[]
   network?: Network | null
+  compact?: boolean
 }) {
   const { t } = useI18n()
   const peerPolicies = policiesForPeer(peer, policies, resources, resourceGroups)
   const { asGateway, receiving } = routesForPeer(peer, routes)
   const groupNames = groups.map((g) => ({ id: g.id, name: g.name }))
   const gatewayResources = resources.filter((r) => r.via_peer_id === peer.id)
+
+  if (compact) {
+    const hasRelations =
+      peerPolicies.length > 0 ||
+      gatewayResources.length > 0 ||
+      asGateway.length > 0 ||
+      receiving.length > 0
+    const statusText =
+      peer.status === 'active'
+        ? t('активен')
+        : peer.status === 'disabled'
+          ? t('Отключён')
+          : peer.status === 'revoked'
+            ? t('Отозван')
+            : peer.status
+    const osText = peer.os
+      ? `${peer.os}${peer.arch ? ` / ${peer.arch}` : ''}${peer.os_version ? ` · ${peer.os_version}` : ''}${peer.kernel_version ? ` · ${t('ядро')} ${peer.kernel_version}` : ''}`
+      : '—'
+    const dnsText = peer.dns_name || '—'
+    const agentText = `${peer.agent_status || '—'}${peer.agent_version ? ` · v${peer.agent_version}` : ''}`
+    const groupsContent =
+      peer.group_ids.length === 0
+        ? '—'
+        : peer.group_ids.map((id) => (
+            <span className="badge" key={id}>
+              {groups.find((g) => g.id === id)?.name ?? `#${id}`}
+            </span>
+          ))
+
+    return (
+      <div className="peer-card peer-card-compact">
+        <div className="peer-card-head">
+          <div>
+            <h3 className="peer-card-name">{peer.name}</h3>
+            <div className="muted mono">{peer.ip}</div>
+          </div>
+          <div>
+            <span className={`badge badge-${peer.status === 'active' ? 'ok' : 'off'}`}>
+              {statusText}
+            </span>
+            {peer.is_lighthouse ? <span className="badge">lighthouse</span> : null}
+            {peer.is_relay ? <span className="badge">relay</span> : null}
+          </div>
+        </div>
+
+        {peer.last_error ? (
+          <div className="error-box small">
+            {peer.agent_status || 'error'}: {peer.last_error}
+          </div>
+        ) : null}
+        {peer.drift_detected ? (
+          <div className="warn-box small">
+            <strong>{t('Дрейф конфигурации')}</strong>
+            {peer.drift_files && peer.drift_files.length > 0
+              ? `: ${peer.drift_files.join(', ')}`
+              : ''}
+          </div>
+        ) : null}
+
+        <div className="peer-info-grid">
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Сеть')}</span>
+            <span>
+              {network ? `${network.name} (${network.cidr})` : '—'}
+            </span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">DNS</span>
+            <span className="mono">{dnsText}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">Hostname</span>
+            <span>{peer.hostname || '—'}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Группы')}</span>
+            <span>{groupsContent}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Агент')}</span>
+            <span>{agentText}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Доступность')}</span>
+            <span>
+              <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
+                {presenceLabel(peer.presence, t)}
+              </span>
+            </span>
+          </div>
+          <div className="peer-info-item wide">
+            <span className="peer-info-label">{t('ОС')}</span>
+            <span>{osText}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Сертификат до')}</span>
+            <span>{formatDate(peer.valid_until)}</span>
+          </div>
+          <div className="peer-info-item">
+            <span className="peer-info-label">{t('Автопродление')}</span>
+            <span>{formatDate(peer.cert_renew_at)}</span>
+          </div>
+        </div>
+
+        {peerPolicies.length > 0 ? (
+          <>
+            <h4>{t('Политики ({count})', { count: peerPolicies.length })}</h4>
+            <ul className="simple-list">
+              {peerPolicies.map(({ policy, isSource, isDest }) => (
+                <li key={policy.id}>
+                  <div className="policy-line">
+                    <strong>{policy.name}</strong>{' '}
+                    <span className={policy.enabled ? 'badge badge-ok' : 'badge badge-off'}>
+                      {policy.enabled ? 'enabled' : 'disabled'}
+                    </span>
+                    <span className="badge">
+                      {isSource && isDest ? 'source + dest' : isSource ? 'source' : 'dest'}
+                    </span>
+                  </div>
+                  <div className="muted small">
+                    {policy.source_group_id === null
+                      ? 'any'
+                      : groupNames.find((g) => g.id === policy.source_group_id)?.name ??
+                        `#${policy.source_group_id}`}{' '}
+                    → {policyDestinationLabel(policy, groupNames, resources, resourceGroups, t)} ·{' '}
+                    {policy.proto} {policy.proto === 'icmp' ? '' : policy.ports.join(', ')}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+
+        {gatewayResources.length > 0 ? (
+          <>
+            <h4>{t('Ресурсы через peer ({count})', { count: gatewayResources.length })}</h4>
+            <ul className="simple-list">
+              {gatewayResources.map((resource) => (
+                <li key={resource.id}>
+                  <strong>{resource.name}</strong> · {resource.kind}{' '}
+                  <span className="mono">{resource.value}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+
+        {asGateway.length > 0 || receiving.length > 0 ? (
+          <>
+            <h4>
+              {t('Маршруты через peer ({count})', { count: asGateway.length + receiving.length })}
+            </h4>
+            <ul className="simple-list">
+              {asGateway.map((route) => (
+                <li key={`gw-${route.id}`}>
+                  <strong>{route.name}</strong>{' '}
+                  <span className="mono">
+                    {route.kind === 'exit' ? '0.0.0.0/0' : route.cidr}
+                  </span>
+                </li>
+              ))}
+              {receiving.map((route) => (
+                <li key={`rcv-${route.id}`}>
+                  <strong>{route.name}</strong>{' '}
+                  <span className="mono">
+                    {route.kind === 'exit' ? '0.0.0.0/0' : route.cidr}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+
+        {!hasRelations ? (
+          <p className="muted small peer-empty-note">
+            {t('Нет политик, ресурсов и маршрутов, связанных с peer.')}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div className="peer-card">

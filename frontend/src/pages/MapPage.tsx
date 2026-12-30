@@ -124,14 +124,12 @@ export default function MapPage() {
   const [showRoutes, setShowRoutes] = useState(true)
   const [showResources, setShowResources] = useState(true)
   const [showDiscovery, setShowDiscovery] = useState(true)
-  const [showPolicyLabels, setShowPolicyLabels] = useState(false)
   const [selectedEdge, setSelectedEdge] = useState<{
     id: string
     from: string
     to: string
     labels: string[]
   } | null>(null)
-  const [showPeerList, setShowPeerList] = useState(false)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [overrides, setOverrides] = useState<Record<number, Point>>({})
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -143,7 +141,6 @@ export default function MapPage() {
     setOverrides({})
     setSelectedId(null)
     setSelectedEdge(null)
-    setShowPeerList(false)
   }, [network?.id])
 
   const map = useMemo(() => {
@@ -410,7 +407,6 @@ export default function MapPage() {
     if (drag.kind === 'pan') {
       setSelectedId(null)
       setSelectedEdge(null)
-      setShowPeerList(false)
     } else if (drag.nodeId !== undefined) {
       setSelectedId(drag.nodeId)
     }
@@ -422,7 +418,6 @@ export default function MapPage() {
       return
     }
     setSelectedEdge(null)
-    setShowPeerList(false)
     setSelectedId(peerId)
   }
 
@@ -431,8 +426,8 @@ export default function MapPage() {
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
   const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
-  const showEdgeLabels = showPolicyLabels && view.k >= 0.6
-  const showEdgeCounts = !showEdgeLabels && view.k >= 0.55
+  const showEdgeLabels = false
+  const showEdgeCounts = true
 
   const edgeState = (a: number, b: number) => {
     if (selectedId === null) return ''
@@ -447,17 +442,6 @@ export default function MapPage() {
           <p className="muted">{t('Узлы, политики и маршруты. Клик по узлу открывает карточку.')}</p>
         </div>
         <div className="head-actions">
-          <button
-            className="btn"
-            aria-expanded={showPeerList}
-            onClick={() => {
-              setSelectedId(null)
-              setSelectedEdge(null)
-              setShowPeerList((visible) => !visible)
-            }}
-          >
-            {t("Peer'ы")}
-          </button>
           <button className="btn" onClick={() => void reload()}>
             {t('Обновить')}
           </button>
@@ -509,14 +493,6 @@ export default function MapPage() {
                 onChange={(e) => setShowRoutes(e.target.checked)}
               />
               {t('Exit-узлы')}
-            </label>
-            <label className="map-chip-toggle">
-              <input
-                type="checkbox"
-                checked={showPolicyLabels}
-                onChange={(e) => setShowPolicyLabels(e.target.checked)}
-              />
-              {t('Подписи политик')}
             </label>
           </div>
                   <details className="map-legend-details">
@@ -651,7 +627,6 @@ export default function MapPage() {
                           const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
                             event.stopPropagation()
                             setSelectedId(null)
-                            setShowPeerList(false)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -735,7 +710,6 @@ export default function MapPage() {
                           const selectEdge = (event: ReactMouseEvent<SVGElement>) => {
                             event.stopPropagation()
                             setSelectedId(null)
-                            setShowPeerList(false)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -996,7 +970,7 @@ export default function MapPage() {
                 </svg>
               </>
             )}
-          {selectedEdge || selectedPeer || showPeerList ? (
+          {selectedEdge || selectedPeer ? (
           <aside className="map-popup card">
             {selectedEdge ? (
               <>
@@ -1035,48 +1009,9 @@ export default function MapPage() {
                   resources={data.resources}
                   resourceGroups={data.resourceGroups}
                   network={network}
+                  compact
                 />
               </>
-            ) : showPeerList ? (
-              <div className="map-side-empty">
-                <div className="map-side-head">
-                  <h2>{t("Peer'ы")}</h2>
-                  <button
-                    className="icon-btn"
-                    onClick={() => setShowPeerList(false)}
-                    aria-label={t('Закрыть')}
-                  >
-                    ×
-                  </button>
-                </div>
-                <ul className="map-peer-list">
-                  {map?.activePeers.map((peer) => (
-                    <li key={peer.id}>
-                      <button
-                        type="button"
-                        className="map-peer-item"
-                        onClick={() => {
-                          setSelectedEdge(null)
-                          setShowPeerList(false)
-                          setSelectedId(peer.id)
-                        }}
-                      >
-                        <span
-                          className={`map-peer-dot ${peer.presence === 'active' ? 'online' : peer.presence === 'idle' ? 'idle' : 'offline'}`}
-                          title={presenceLabel(peer.presence, t)}
-                        />
-                        <span className="map-peer-item-name">{peer.name}</span>
-                        <span className="mono muted">{peer.ip}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="map-side-hint">
-                  <p className="muted small">
-                    {t('Клик по узлу открывает карточку, колесо мыши меняет масштаб.')}
-                  </p>
-                </div>
-              </div>
             ) : null}
           </aside>
           ) : null}
