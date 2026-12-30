@@ -147,7 +147,9 @@ sudo .venv/bin/python tests/e2e/agent_e2e.py
 - Peer config: `/etc/nebula/{ca.crt,node.crt,node.key,config.yml}`.
 - Agent config/state: `/var/lib/nebula-agent/{agent.json,applied.json,nebula.log}`.
 - Systemd units: `nebula.service`, `nebula-agent.service`.
-- Control plane user service: `~/.config/systemd/user/nebula-meshlight.service`.
+- Control plane user service: `~/.config/systemd/user/nebula-meshlight.service` (old host 10.11.12.16, disabled after migration).
+- Active control plane stack: `10.11.12.14:8300` (Docker Compose stack managed by Dockhand, `/mnt/nvme/appdata/dockhand/stacks/home-docker/nebula-meshlight`); PostgreSQL `10.11.12.14:5433`, database `nebula_meshlight`.
+- On 10.11.12.16 a transitional `nebula-meshlight-proxy` (socat) forwards port 8300 to the 10.11.12.14 stack while old agents still use `http://10.11.12.16:8300`.
 - Download artifacts: `/downloads/{nebula,nebula-cert,nebula-agent,nebula.service,nebula-agent.service}`.
 - Installer/update scripts: `/install.sh`, `/update-agent.sh`.
 
