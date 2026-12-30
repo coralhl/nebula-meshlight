@@ -149,6 +149,10 @@ def get_updates(db: Session, network_id: int | None = None) -> dict:
                 "ip": peer.ip,
                 "network_id": peer.network_id,
                 "agent_version": peer.agent_version,
+                "os": peer.os,
+                "arch": peer.arch,
+                "os_version": peer.os_version,
+                "kernel_version": peer.kernel_version,
                 "status": peer_state,
             }
         )

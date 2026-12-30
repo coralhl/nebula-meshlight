@@ -16,6 +16,7 @@ import (
 	"nebula-meshlight/agent/internal/logging"
 	"nebula-meshlight/agent/internal/nebulactl"
 	"nebula-meshlight/agent/internal/osconfig"
+	"nebula-meshlight/agent/internal/platform"
 	"nebula-meshlight/agent/internal/reachability"
 	"nebula-meshlight/agent/internal/state"
 )
@@ -27,6 +28,7 @@ type Agent struct {
 	Applier  *state.Applier
 	Version  string
 	Hostname string
+	Platform platform.Info
 	Applied  config.AppliedState
 	first    bool
 
@@ -99,6 +101,7 @@ func New(cfg *config.AgentConfig, version string) (*Agent, error) {
 		Applier:       applier,
 		Version:       version,
 		Hostname:      hostname,
+		Platform:      platform.Current(),
 		Applied:       applied,
 		first:         true,
 		DNS:           dnsManager,
@@ -360,6 +363,10 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	if pollSeconds <= 0 {
 		pollSeconds = 15
 	}
+	platformInfo := a.Platform
+	if platformInfo.OS == "" {
+		platformInfo = platform.Current()
+	}
 	hbReq := api.HeartbeatRequest{
 		AppliedStateVersion:    a.Applied.StateVersion,
 		AppliedStateHash:       hash,
@@ -369,6 +376,10 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		Logs:                   a.Log.Recent(),
 		DriftDetected:          a.driftActive,
 		CheckinIntervalSeconds: pollSeconds,
+		OS:                     platformInfo.OS,
+		Arch:                   platformInfo.Arch,
+		OSVersion:              platformInfo.OSVersion,
+		KernelVersion:          platformInfo.KernelVersion,
 	}
 	if len(a.driftFiles) > 0 {
 		hbReq.DriftFiles = append([]string(nil), a.driftFiles...)

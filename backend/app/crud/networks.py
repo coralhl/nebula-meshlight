@@ -182,6 +182,10 @@ def network_status(db: Session, network_id: int) -> schemas.NetworkStatus:
     by_presence: dict[str, int] = {}
     for state in presences.values():
         by_presence[state] = by_presence.get(state, 0) + 1
+    by_os: dict[str, int] = {}
+    for peer in peers:
+        key = peer.os or "unknown"
+        by_os[key] = by_os.get(key, 0) + 1
 
     lighthouses = [
         schemas.LighthouseStatus(
@@ -216,6 +220,7 @@ def network_status(db: Session, network_id: int) -> schemas.NetworkStatus:
             online=online,
             offline=len(peers) - online,
             by_presence=by_presence,
+            by_os=by_os,
         ),
         lighthouses=lighthouses,
         relays=relays,

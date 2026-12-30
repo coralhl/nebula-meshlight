@@ -113,12 +113,15 @@ type State struct {
 
 // EnrollRequest is the body for POST /api/agent/v1/enroll.
 type EnrollRequest struct {
-	SetupKey     string `json:"setup_key"`
-	Name         string `json:"name"`
-	Hostname     string `json:"hostname"`
-	PublicKey    string `json:"public_key"`
-	OS           string `json:"os"`
-	AgentVersion string `json:"agent_version"`
+	SetupKey      string `json:"setup_key"`
+	Name          string `json:"name"`
+	Hostname      string `json:"hostname"`
+	PublicKey     string `json:"public_key"`
+	OS            string `json:"os"`
+	Arch          string `json:"arch,omitempty"`
+	OSVersion     string `json:"os_version,omitempty"`
+	KernelVersion string `json:"kernel_version,omitempty"`
+	AgentVersion  string `json:"agent_version"`
 }
 
 // EnrollResponse is returned after successful enrollment.
@@ -142,6 +145,10 @@ type HeartbeatRequest struct {
 	DriftDetected          bool               `json:"drift_detected"`
 	DriftFiles             []string           `json:"drift_files,omitempty"`
 	CheckinIntervalSeconds int                `json:"checkin_interval_seconds"`
+	OS                     string             `json:"os,omitempty"`
+	Arch                   string             `json:"arch,omitempty"`
+	OSVersion              string             `json:"os_version,omitempty"`
+	KernelVersion          string             `json:"kernel_version,omitempty"`
 	PeerReachability       map[string]bool    `json:"peer_reachability,omitempty"`
 }
 

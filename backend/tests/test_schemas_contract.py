@@ -242,6 +242,18 @@ def test_agent_enroll_validation():
 
     windows = EnrollRequest(**_enroll_payload(os="windows"))
     assert windows.os == "windows"
+    platform = EnrollRequest(
+        **_enroll_payload(
+            arch="amd64",
+            os_version="Arch Linux",
+            kernel_version="7.3.9-arch1-1",
+        )
+    )
+    assert platform.arch == "amd64"
+    assert platform.os_version == "Arch Linux"
+
+    with pytest.raises(ValidationError):
+        EnrollRequest(**_enroll_payload(arch="bad arch"))
 
     with pytest.raises(ValidationError):
         EnrollRequest(**_enroll_payload(setup_key="bad"))

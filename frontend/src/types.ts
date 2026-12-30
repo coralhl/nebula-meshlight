@@ -105,6 +105,10 @@ export interface Peer {
   last_drift_at: string | null
   agent_version: string | null
   hostname: string | null
+  os: string | null
+  arch: string | null
+  os_version: string | null
+  kernel_version: string | null
   cert_fingerprint: string | null
   valid_until: string | null
   cert_renew_at: string | null
@@ -218,6 +222,7 @@ export interface NetworkStatus {
     online: number
     offline: number
     by_presence: Record<string, number>
+    by_os: Record<string, number>
   }
   lighthouses: {
     peer_id: number
@@ -280,6 +285,10 @@ export interface UpdatePeer {
   ip: string
   network_id: number
   agent_version: string | null
+  os: string | null
+  arch: string | null
+  os_version: string | null
+  kernel_version: string | null
   status: 'up_to_date' | 'outdated' | 'unknown'
 }
 

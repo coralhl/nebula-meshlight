@@ -123,6 +123,7 @@ curl -fsSL https://<control-plane>/install.sh | sudo bash -s -- \
   - exit-маршруты, где peer — gateway;
   - маршруты, которые peer получает.
 - **Логи** — последние 80 строк лога агента (logfmt): запуск, получение/применение state, reload/restart Nebula, DNS/OS-изменения, ошибки. Кнопка «Обновить» перечитывает лог с control plane. Полный лог на хосте — `journalctl -u nebula-agent` (или файл, если включён file-таргет).
+- **ОС/архитектура** — агент 0.7.0+ передаёт в enroll/heartbeat `os`, `arch`, `os_version`, `kernel_version`; они видны бейджем в списке Peers, в карточке peer'а, в обзоре (`by_os`) и в таблице агентов на странице Updates. Старые агенты отображаются как `unknown` до обновления.
 - **Изменить**: имя, DNS-имя, группы, роль lighthouse + endpoint, роль relay.
 - **Конфиг**: предпросмотр desired state (`nebula_config` и OS-действия).
 - **Отключить / Включить** — `disabled` peer получает `403 peer_disabled` от agent API.

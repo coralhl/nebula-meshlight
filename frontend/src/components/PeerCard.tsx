@@ -83,6 +83,12 @@ export function PeerCardContent({
           {peer.agent_status || '—'}
           {peer.agent_version ? ` · v${peer.agent_version}` : ''}
         </dd>
+        <dt>{t('ОС')}</dt>
+        <dd>
+          {peer.os ? `${peer.os}${peer.arch ? ` / ${peer.arch}` : ''}` : '—'}
+          {peer.os_version ? ` · ${peer.os_version}` : ''}
+          {peer.kernel_version ? ` · ${t('ядро')} ${peer.kernel_version}` : ''}
+        </dd>
         <dt>{t('Доступность')}</dt>
         <dd>
           <span className={`badge ${presenceBadgeClass(peer.presence)}`}>

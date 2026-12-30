@@ -44,6 +44,10 @@ class PeerOut(ORMModel):
     last_drift_at: datetime | None
     agent_version: str | None
     hostname: str | None
+    os: str | None
+    arch: str | None
+    os_version: str | None
+    kernel_version: str | None
     cert_fingerprint: str | None
     valid_until: datetime | None
     cert_renew_at: datetime | None
@@ -101,6 +105,7 @@ class NetworkStatusPeerCounts(SchemaModel):
     online: int = Field(ge=0)
     offline: int = Field(ge=0)
     by_presence: dict[str, int] = Field(default_factory=dict)
+    by_os: dict[str, int] = Field(default_factory=dict)
 
 
 class LighthouseStatus(SchemaModel):

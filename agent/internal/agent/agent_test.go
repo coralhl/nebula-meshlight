@@ -14,6 +14,7 @@ import (
 
 	"nebula-meshlight/agent/internal/api"
 	"nebula-meshlight/agent/internal/config"
+	"nebula-meshlight/agent/internal/platform"
 	"nebula-meshlight/agent/internal/state"
 )
 
@@ -95,7 +96,12 @@ func newTestAgent(t *testing.T, serverURL string, failRunner bool, active bool) 
 		},
 		Client:  api.New(serverURL, 2*time.Second),
 		Applier: &state.Applier{ConfigDir: cfgDir, NebulaBin: "nebula", Service: svc, Runner: &fakeRunner{fail: failRunner}},
-		Version: "test", Hostname: "testhost", first: true,
+		Version: "test", Hostname: "testhost",
+		Platform: platform.Info{
+			OS: "linux", Arch: "amd64",
+			OSVersion: "Arch Linux", KernelVersion: "7.3.9-arch1-1",
+		},
+		first: true,
 	}
 	return a, svc, cfgDir
 }
@@ -138,6 +144,11 @@ func TestStepApplyAndETag(t *testing.T) {
 	}
 	if len(heartbeats) != 1 || heartbeats[0].Status != "ok" || heartbeats[0].AppliedStateHash != hashA || heartbeats[0].AppliedStateVersion != 3 {
 		t.Fatalf("unexpected heartbeat: %+v", heartbeats)
+	}
+	if heartbeats[0].OS != "linux" || heartbeats[0].Arch != "amd64" ||
+		heartbeats[0].OSVersion != "Arch Linux" ||
+		heartbeats[0].KernelVersion != "7.3.9-arch1-1" {
+		t.Fatalf("platform fields missing in heartbeat: %+v", heartbeats[0])
 	}
 	if sawIfNoneMatch != "" {
 		t.Fatalf("first request must not send If-None-Match, got %q", sawIfNoneMatch)

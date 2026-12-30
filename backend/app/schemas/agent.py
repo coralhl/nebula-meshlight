@@ -158,13 +158,33 @@ class AgentStateResponse(ORMModel):
         return _validate_state_hash(value)
 
 
+PlatformOS = Literal["linux", "windows"]
+ARCH_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+
+
+def _validate_platform_arch(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not ARCH_PATTERN.fullmatch(value):
+        raise ValueError("arch must be a short platform identifier")
+    return value
+
+
 class EnrollRequest(SchemaModel):
     setup_key: str
     name: str = Field(min_length=1, max_length=63)
     hostname: str = Field(min_length=1, max_length=253)
     public_key: str = Field(min_length=1, max_length=1024)
-    os: Literal["linux", "windows"]
+    os: PlatformOS
+    arch: str | None = Field(default=None, max_length=32)
+    os_version: str | None = Field(default=None, max_length=128)
+    kernel_version: str | None = Field(default=None, max_length=128)
     agent_version: str = Field(min_length=1, max_length=64)
+
+    @field_validator("arch")
+    @classmethod
+    def _validate_arch(cls, value: str | None) -> str | None:
+        return _validate_platform_arch(value)
 
     @field_validator("setup_key")
     @classmethod
@@ -191,6 +211,10 @@ class HeartbeatRequest(SchemaModel):
     applied_state_hash: str
     agent_version: str = Field(min_length=1, max_length=64)
     hostname: str = Field(min_length=1, max_length=253)
+    os: PlatformOS | None = None
+    arch: str | None = Field(default=None, max_length=32)
+    os_version: str | None = Field(default=None, max_length=128)
+    kernel_version: str | None = Field(default=None, max_length=128)
     status: Literal["ok", "applying", "error", "degraded"]
     last_error: str | None = Field(default=None, max_length=2000)
     telemetry: dict[str, float] | None = None
@@ -203,6 +227,11 @@ class HeartbeatRequest(SchemaModel):
     peer_reachability: dict[str, bool] | None = Field(
         default=None, max_length=500
     )
+
+    @field_validator("arch")
+    @classmethod
+    def _validate_arch(cls, value: str | None) -> str | None:
+        return _validate_platform_arch(value)
 
     @field_validator("peer_reachability")
     @classmethod

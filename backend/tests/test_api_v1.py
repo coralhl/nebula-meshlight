@@ -314,6 +314,7 @@ def test_network_status_and_delete_rules(
         "online": 1,
         "offline": 1,
         "by_presence": {"active": 1, "offline": 1},
+        "by_os": {"unknown": 2},
     }
     assert status["lighthouses"] == [
         {

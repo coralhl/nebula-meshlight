@@ -58,6 +58,7 @@ export default function PeersPage() {
   const resourceGroups: ResourceGroup[] = data?.resourceGroups ?? []
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [osFilter, setOsFilter] = useState('')
   const [editing, setEditing] = useState<Peer | null>(null)
   const [cardPeer, setCardPeer] = useState<Peer | null>(null)
   const [configPeer, setConfigPeer] = useState<Peer | null>(null)
@@ -140,6 +141,7 @@ export default function PeersPage() {
 
   const filtered = (data?.peers ?? []).filter((peer) => {
     if (statusFilter && peer.status !== statusFilter) return false
+    if (osFilter && (peer.os ?? 'unknown') !== osFilter) return false
     if (!search) return true
     const q = search.toLowerCase()
     return (
@@ -181,6 +183,12 @@ export default function PeersPage() {
             <option value="disabled">disabled</option>
             <option value="revoked">revoked</option>
             <option value="pending">pending</option>
+          </select>
+          <select value={osFilter} onChange={(e) => setOsFilter(e.target.value)}>
+            <option value="">{t('Все ОС')}</option>
+            <option value="linux">linux</option>
+            <option value="windows">windows</option>
+            <option value="unknown">{t('неизвестно')}</option>
           </select>
         </div>
         {loading && !data ? (
@@ -249,6 +257,14 @@ export default function PeersPage() {
                         <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
                           {presenceLabel(peer.presence, t)}
                         </span>
+                      ) : null}
+                      {peer.os ? (
+                        <>
+                          {' '}
+                          <span className="badge" title={[peer.os_version, peer.kernel_version].filter(Boolean).join(' · ')}>
+                            {peer.os}{peer.arch ? `/${peer.arch}` : ''}
+                          </span>
+                        </>
                       ) : null}
                     </td>
                     <td className="small">{formatDate(peer.last_seen)}</td>

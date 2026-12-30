@@ -145,6 +145,10 @@ def enroll(
         dns_name=dns_name,
         public_key=payload.public_key,
         hostname=payload.hostname,
+        os=payload.os,
+        arch=payload.arch,
+        os_version=payload.os_version,
+        kernel_version=payload.kernel_version,
         agent_version=payload.agent_version,
         agent_token_hash=hash_token(raw_token),
         status="active",
@@ -196,6 +200,10 @@ def heartbeat(
     peer.applied_state_hash = payload.applied_state_hash
     peer.agent_version = payload.agent_version
     peer.hostname = payload.hostname
+    for field in ("os", "arch", "os_version", "kernel_version"):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(peer, field, value)
     peer.agent_status = payload.status
     peer.last_error = payload.last_error
     if payload.checkin_interval_seconds is not None:

@@ -180,6 +180,7 @@ export default function UpdatesPage() {
                       <th>{t('Сеть')}</th>
                       <th>IP</th>
                       <th>{t('Версия агента')}</th>
+                      <th>{t('ОС/архитектура')}</th>
                       <th>{t('Статус')}</th>
                     </tr>
                   </thead>
@@ -193,6 +194,11 @@ export default function UpdatesPage() {
                         </td>
                         <td className="mono">{peer.ip}</td>
                         <td className="mono">{peer.agent_version || '—'}</td>
+                        <td className="small">
+                          {peer.os
+                            ? `${peer.os}${peer.arch ? `/${peer.arch}` : ''}${peer.os_version ? ` · ${peer.os_version}` : ''}`
+                            : '—'}
+                        </td>
                         <td>
                           <span
                             className={`badge ${

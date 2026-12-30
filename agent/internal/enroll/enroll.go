@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"nebula-meshlight/agent/internal/api"
 	"nebula-meshlight/agent/internal/config"
 	"nebula-meshlight/agent/internal/nebulactl"
+	"nebula-meshlight/agent/internal/platform"
 )
 
 // Options describes enrollment parameters.
@@ -121,14 +121,18 @@ func Run(ctx context.Context, opts Options) (*api.EnrollResponse, *config.AgentC
 		return nil, nil, err
 	}
 
+	info := platform.Current()
 	client := api.New(opts.ManagementURL, 20*time.Second)
 	resp, err := client.Enroll(ctx, api.EnrollRequest{
-		SetupKey:     opts.SetupKey,
-		Name:         opts.Name,
-		Hostname:     opts.Hostname,
-		PublicKey:    strings.TrimSpace(string(pub)),
-		OS:           runtime.GOOS,
-		AgentVersion: opts.Version,
+		SetupKey:      opts.SetupKey,
+		Name:          opts.Name,
+		Hostname:      opts.Hostname,
+		PublicKey:     strings.TrimSpace(string(pub)),
+		OS:            info.OS,
+		Arch:          info.Arch,
+		OSVersion:     info.OSVersion,
+		KernelVersion: info.KernelVersion,
+		AgentVersion:  opts.Version,
 	})
 	if err != nil {
 		return nil, nil, err

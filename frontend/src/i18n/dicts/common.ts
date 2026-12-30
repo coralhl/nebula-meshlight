@@ -33,6 +33,11 @@ const dict: Record<string, string> = {
   'Пользователь {username} не является администратором.': 'User {username} is not an administrator.',
   'Сертификат до': 'Certificate expires',
   'Автопродление': 'Auto-renewal',
+  'ОС': 'OS',
+  'ОС:': 'OS:',
+  'Все ОС': 'All OS',
+  'ОС/архитектура': 'OS/architecture',
+  'ядро': 'kernel',
   'Безопасность': 'Security',
   'Удалить навсегда': 'Delete permanently',
   'Удалить отозванного peer {name} навсегда? Сертификат будет навсегда добавлен в blocklist сети.':

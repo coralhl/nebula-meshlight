@@ -28,7 +28,7 @@ import (
 //go:embed icon.png
 var iconPNG []byte
 
-var version = "0.6.0"
+var version = "0.7.0"
 
 const refreshInterval = 2 * time.Second
 

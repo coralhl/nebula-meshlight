@@ -54,15 +54,22 @@ func TestEnrollSavesConfigAndKey(t *testing.T) {
 			return
 		}
 		var payload struct {
-			SetupKey  string `json:"setup_key"`
-			Name      string `json:"name"`
-			PublicKey string `json:"public_key"`
+			SetupKey      string `json:"setup_key"`
+			Name          string `json:"name"`
+			PublicKey     string `json:"public_key"`
+			OS            string `json:"os"`
+			Arch          string `json:"arch"`
+			OSVersion     string `json:"os_version"`
+			KernelVersion string `json:"kernel_version"`
 		}
 		if err := decodeJSON(r, &payload); err != nil {
 			t.Errorf("decode: %v", err)
 		}
 		gotKey = payload.PublicKey
 		gotName = payload.Name
+		if payload.OS == "" || payload.Arch == "" {
+			t.Errorf("platform fields missing: %+v", payload)
+		}
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"peer_id":5,"network_id":1,"agent_token":"nbat_token","state":{"state_version":1,"state_hash":"` + strings.Repeat("a", 64) + `"}}`))
 	}))

@@ -48,6 +48,12 @@ export default function OverviewPage() {
                   .map((p) => `${presenceLabel(p, t)}: ${status.peers.by_presence[p] ?? 0}`)
                   .join(' · ')}
               </div>
+              <div className="muted small">
+                {t('ОС:')}{' '}
+                {Object.entries(status.peers.by_os ?? {})
+                  .map(([os, count]) => `${os}: ${count}`)
+                  .join(' · ') || '—'}
+              </div>
             </div>
             <div className="stat-card">
               <div className="stat-value">{status.lighthouses.length}</div>

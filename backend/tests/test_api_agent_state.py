@@ -377,6 +377,9 @@ def test_enroll_allocates_ip_and_consumes_setup_key(
         "hostname": "laptop-1.local",
         "public_key": "agent-public-key",
         "os": "linux",
+        "arch": "amd64",
+        "os_version": "Arch Linux",
+        "kernel_version": "7.3.9-arch1-1",
         "agent_version": "0.1.0",
     }
     enrolled = client.post("/api/agent/v1/enroll", json=payload)
@@ -398,6 +401,10 @@ def test_enroll_allocates_ip_and_consumes_setup_key(
         assert peer.dns_name == "laptop-1"
         assert peer.agent_token_hash == hash_token(token)
         assert peer.cert_fingerprint == FAKE_PEER_FP
+        assert peer.os == "linux"
+        assert peer.arch == "amd64"
+        assert peer.os_version == "Arch Linux"
+        assert peer.kernel_version == "7.3.9-arch1-1"
         assert [group.name for group in peer.groups] == ["laptops"]
         key = session.get(models.SetupKey, setup_key["id"])
         assert key.uses == 1
@@ -557,6 +564,10 @@ def test_agent_heartbeat_and_state_etag(
         "applied_state_hash": initial_state["state_hash"],
         "agent_version": "0.1.0",
         "hostname": "laptop-1.local",
+        "os": "linux",
+        "arch": "amd64",
+        "os_version": "Arch Linux",
+        "kernel_version": "7.3.9-arch1-1",
         "status": "ok",
         "last_error": None,
         "telemetry": {"peers_connected": 1},
@@ -584,6 +595,10 @@ def test_agent_heartbeat_and_state_etag(
         assert peer.applied_state_hash == initial_state["state_hash"]
         assert peer.applied_state_version == initial_state["state_version"]
         assert peer.last_error is None
+        assert peer.os == "linux"
+        assert peer.arch == "amd64"
+        assert peer.os_version == "Arch Linux"
+        assert peer.kernel_version == "7.3.9-arch1-1"
         assert peer.agent_logs == heartbeat_payload["logs"]
 
     logs_resp = client.get(
@@ -601,15 +616,23 @@ def test_agent_heartbeat_and_state_etag(
     )
     assert denied_logs.status_code == 403
 
-    # Empty heartbeat logs do not wipe the stored tail.
+    # Empty heartbeat fields do not wipe the stored tail or platform info.
     client.post(
         "/api/agent/v1/heartbeat",
-        json={k: v for k, v in heartbeat_payload.items() if k != "logs"},
+        json={
+            k: v
+            for k, v in heartbeat_payload.items()
+            if k not in ("logs", "os", "arch", "os_version", "kernel_version")
+        },
         headers=agent_headers,
     )
     with session_factory() as session:
         peer = session.get(models.Node, peer_id)
         assert peer.agent_logs == heartbeat_payload["logs"]
+        assert peer.os == "linux"
+        assert peer.arch == "amd64"
+        assert peer.os_version == "Arch Linux"
+        assert peer.kernel_version == "7.3.9-arch1-1"
 
     policy = client.post(
         f"/api/v1/networks/{network_id}/policies",

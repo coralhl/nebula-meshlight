@@ -56,6 +56,10 @@ def test_nodes_columns_and_relationships():
         "applied_state_version",
         "agent_version",
         "hostname",
+        "os",
+        "arch",
+        "os_version",
+        "kernel_version",
         "agent_status",
         "last_error",
         "created_at",
@@ -149,4 +153,4 @@ def test_metadata_creates_on_sqlite_and_relationships_work():
 def test_migration_chain_head():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0007_peer_blocklist"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0008_agent_os"]
