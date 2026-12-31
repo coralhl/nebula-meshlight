@@ -245,6 +245,7 @@ export default function SetupKeysPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -308,6 +309,7 @@ export default function SetupKeysPage() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

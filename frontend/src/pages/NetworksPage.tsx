@@ -137,6 +137,7 @@ export default function NetworksPage() {
 
       <div className="card">
         <h2>{t('Все сети')}</h2>
+        <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -182,6 +183,7 @@ export default function NetworksPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {editing ? (
@@ -282,6 +284,7 @@ function NetworkPeersModal({
       {peers.length === 0 ? (
         <p className="muted">{t("В этой сети пока нет peer'ов.")}</p>
       ) : (
+        <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -316,6 +319,7 @@ function NetworkPeersModal({
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <p className="muted small" style={{ marginTop: 14 }}>
         {t(

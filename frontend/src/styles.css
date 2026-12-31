@@ -607,11 +607,18 @@ tr:last-child td {
   opacity: 0.62;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  justify-content: flex-end;
+td.actions {
+  text-align: right;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+td.actions > * {
+  vertical-align: middle;
+}
+
+td.actions > * + * {
+  margin-left: 5px;
 }
 
 /* ---------- Controls ---------- */
@@ -2106,10 +2113,8 @@ input[type='checkbox'] {
   white-space: nowrap;
 }
 
-.actions-compact {
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 4px;
+td.actions.actions-compact > * + * {
+  margin-left: 4px;
 }
 
 .row-menu-btn {

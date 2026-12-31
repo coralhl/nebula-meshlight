@@ -84,6 +84,7 @@ export default function GroupsPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -113,6 +114,7 @@ export default function GroupsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

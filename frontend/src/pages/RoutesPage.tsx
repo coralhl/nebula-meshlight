@@ -75,6 +75,7 @@ export default function RoutesPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -116,6 +117,7 @@ export default function RoutesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

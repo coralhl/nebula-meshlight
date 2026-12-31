@@ -153,6 +153,7 @@ export default function UsersPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -173,6 +174,7 @@ export default function UsersPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

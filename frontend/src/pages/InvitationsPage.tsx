@@ -194,6 +194,7 @@ export default function InvitationsPage() {
         ) : (data?.invitations ?? []).length === 0 ? (
           <p className="muted">{t('Нет приглашений')}</p>
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -234,6 +235,7 @@ export default function InvitationsPage() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

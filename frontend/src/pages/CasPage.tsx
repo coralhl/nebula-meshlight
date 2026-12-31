@@ -78,6 +78,7 @@ export default function CasPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -105,6 +106,7 @@ export default function CasPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

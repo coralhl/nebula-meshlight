@@ -225,6 +225,7 @@ export default function OverviewPage() {
                 {status.lighthouses.length === 0 ? (
                   <p className="muted">{t('Lighthouse не назначен.')}</p>
                 ) : (
+                  <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
@@ -247,6 +248,7 @@ export default function OverviewPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
 

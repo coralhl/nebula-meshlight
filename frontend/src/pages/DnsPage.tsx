@@ -70,6 +70,7 @@ export default function DnsPage() {
         {loading && !data ? (
           <Loading />
         ) : (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -99,6 +100,7 @@ export default function DnsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
