@@ -453,9 +453,17 @@ export const api = {
     request<void>(`/v1/networks/${networkId}/dns-records/${recordId}`, { method: 'DELETE' }),
 
   getSettings: () => request<SystemSettings>('/v1/settings'),
-  listAuditEvents: (params: { networkId?: number | null; action?: string; limit?: number } = {}) => {
+  listAuditEvents: (
+    params: {
+      networkId?: number | null
+      action?: string
+      limit?: number
+      offset?: number
+    } = {},
+  ) => {
     const query = new URLSearchParams()
     query.set('limit', String(params.limit ?? 200))
+    query.set('offset', String(params.offset ?? 0))
     if (params.networkId) query.set('network_id', String(params.networkId))
     if (params.action) query.set('action', params.action)
     return request<Page<AuditEvent>>(`/v1/audit-events?${query.toString()}`)

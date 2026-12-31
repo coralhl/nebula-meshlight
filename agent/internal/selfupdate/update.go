@@ -31,7 +31,7 @@ func Run(ctx context.Context, cfg *config.AgentConfig, currentVersion string, fo
 		fmt.Printf("nebula-agent %s is up to date\n", currentVersion)
 		return nil
 	}
-	if _, err := install(ctx, cfg, info); err != nil {
+	if _, err := install(ctx, cfg, info, currentVersion); err != nil {
 		return err
 	}
 	if err := restartAfterCLIUpdate(cfg); err != nil {
@@ -47,7 +47,7 @@ func ApplyForAgent(ctx context.Context, cfg *config.AgentConfig, currentVersion 
 	if info == nil || info.Version == "" || info.Version == currentVersion {
 		return nil
 	}
-	exe, err := install(ctx, cfg, info)
+	exe, err := install(ctx, cfg, info, currentVersion)
 	if err != nil {
 		return err
 	}
@@ -68,6 +68,9 @@ func Rollback(ctx context.Context, cfg *config.AgentConfig) error {
 	if err := restoreExecutable(lastGood, exe); err != nil {
 		return fmt.Errorf("restore last-good binary: %w", err)
 	}
+	if err := clearPendingAt(cfg, exe); err != nil {
+		return fmt.Errorf("clear pending update state: %w", err)
+	}
 	if err := restartAfterCLIUpdate(cfg); err != nil {
 		return err
 	}
@@ -75,18 +78,18 @@ func Rollback(ctx context.Context, cfg *config.AgentConfig) error {
 	return nil
 }
 
-func install(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpdateInfo) (string, error) {
+func install(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpdateInfo, currentVersion string) (string, error) {
 	exe, err := executablePath()
 	if err != nil {
 		return "", err
 	}
-	if err := installTo(ctx, cfg, info, exe); err != nil {
+	if err := installTo(ctx, cfg, info, exe, currentVersion); err != nil {
 		return "", err
 	}
 	return exe, nil
 }
 
-func installTo(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpdateInfo, exe string) error {
+func installTo(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpdateInfo, exe, currentVersion string) error {
 	verified, err := VerifyUpdate(info, "", "")
 	if err != nil {
 		return err
@@ -150,11 +153,11 @@ func installTo(ctx context.Context, cfg *config.AgentConfig, info *api.AgentUpda
 		return err
 	}
 
-	lastGood := exe + ".last-good"
-	if err := backupExecutable(exe, lastGood); err != nil {
-		return fmt.Errorf("save last-good binary: %w", err)
+	if err := prepareLastGood(cfg, exe, currentVersion, verified.Manifest.Version, verified.Artifact.SHA256); err != nil {
+		return fmt.Errorf("prepare last-good state: %w", err)
 	}
 	if err := replaceExecutable(tmpName, exe); err != nil {
+		_ = clearPendingAt(cfg, exe)
 		return fmt.Errorf("replace agent binary: %w", err)
 	}
 	cleanup = false

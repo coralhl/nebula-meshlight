@@ -83,7 +83,7 @@ func TestInstallVerifiesSignatureAndKeepsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.AgentConfig{ManagementURL: server.URL}
-	if err := installTo(context.Background(), cfg, info, exe); err != nil {
+	if err := installTo(context.Background(), cfg, info, exe, "0.7.0"); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	got, err := os.ReadFile(exe)
@@ -97,7 +97,7 @@ func TestInstallVerifiesSignatureAndKeepsLastGood(t *testing.T) {
 
 	tampered := *info
 	tampered.SHA256 = strings.Repeat("0", 64)
-	if err := installTo(context.Background(), cfg, &tampered, exe); err == nil {
+	if err := installTo(context.Background(), cfg, &tampered, exe, "0.7.0"); err == nil {
 		t.Fatal("expected checksum failure")
 	}
 }
@@ -142,11 +142,89 @@ func TestInstallToHonorsDownloadTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.AgentConfig{ManagementURL: server.URL}
-	if err := installTo(context.Background(), cfg, info, exe); err == nil {
+	if err := installTo(context.Background(), cfg, info, exe, "0.7.0"); err == nil {
 		t.Fatal("expected download timeout error")
 	}
 	data, err := os.ReadFile(exe)
 	if err != nil || string(data) != "old-binary" {
 		t.Fatalf("binary changed after timeout: %q err=%v", data, err)
+	}
+}
+
+func TestLastGoodNotOverwrittenBeforeHealthyHeartbeat(t *testing.T) {
+	cfg := &config.AgentConfig{DataDir: t.TempDir()}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "nebula-agent")
+	if err := os.WriteFile(exe, []byte("good-v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := markCurrentHealthyAt(cfg, "0.7.0", exe); err != nil {
+		t.Fatal(err)
+	}
+
+	content := []byte("candidate-v2")
+	info, _ := signedInfo(t, content, "0.8.0")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(content)
+	}))
+	defer server.Close()
+	info.DownloadURL = server.URL + "/agent"
+
+	if err := installTo(context.Background(), cfg, info, exe, "0.7.0"); err != nil {
+		t.Fatalf("install candidate: %v", err)
+	}
+	lastGood, err := os.ReadFile(exe + ".last-good")
+	if err != nil || string(lastGood) != "good-v1" {
+		t.Fatalf("last-good overwritten by unproven binary: %q err=%v", lastGood, err)
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		rolledBack, err := checkPendingStartupAt(cfg, exe)
+		if err != nil || rolledBack {
+			t.Fatalf("attempt %d: rolledBack=%v err=%v", attempt, rolledBack, err)
+		}
+	}
+	rolledBack, err := checkPendingStartupAt(cfg, exe)
+	if err != nil || !rolledBack {
+		t.Fatalf("expected rollback on attempt %d: rolledBack=%v err=%v", maxPendingAttempts, rolledBack, err)
+	}
+	restored, err := os.ReadFile(exe)
+	if err != nil || string(restored) != "good-v1" {
+		t.Fatalf("restored binary=%q err=%v", restored, err)
+	}
+	state, err := readUpdateState(cfg, exe)
+	if err != nil || state.PendingSHA256 != "" {
+		t.Fatalf("pending state not cleared: %+v err=%v", state, err)
+	}
+}
+
+func TestHealthyCandidateAdvancesLastGood(t *testing.T) {
+	cfg := &config.AgentConfig{DataDir: t.TempDir()}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "nebula-agent")
+	if err := os.WriteFile(exe, []byte("v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("v2-binary")
+	info, _ := signedInfo(t, content, "0.8.0")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(content)
+	}))
+	defer server.Close()
+	info.DownloadURL = server.URL + "/agent"
+
+	if err := installTo(context.Background(), cfg, info, exe, "0.7.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := markCurrentHealthyAt(cfg, "0.8.0", exe); err != nil {
+		t.Fatal(err)
+	}
+	lastGood, err := os.ReadFile(exe + ".last-good")
+	if err != nil || string(lastGood) != "v2-binary" {
+		t.Fatalf("last-good did not advance after heartbeat: %q err=%v", lastGood, err)
+	}
+	rolledBack, err := checkPendingStartupAt(cfg, exe)
+	if err != nil || rolledBack {
+		t.Fatalf("healthy candidate should not be rolled back: %v %v", rolledBack, err)
 	}
 }

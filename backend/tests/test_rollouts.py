@@ -232,8 +232,21 @@ def test_rollout_canary_pause_resume_and_rollback(
     assert target_hb.status_code == 200
     assert target_hb.json()["agent_update"]["version"] == "0.9.0"
 
+    # Unrelated error on the old version before update must not pause rollout.
+    unrelated_hb = _heartbeat(
+        client, target_token, version="0.8.0", status="degraded", last_error="dns reconcile failed"
+    )
+    assert unrelated_hb.status_code == 200
+    assert unrelated_hb.json()["agent_update"] is not None
+    active_rollouts = client.get("/api/v1/updates/rollouts", headers=admin).json()
+    assert active_rollouts[0]["status"] == "active"
+    assert active_rollouts[0]["targets"][0]["state"] == "pending"
+
     failed_hb = _heartbeat(
-        client, target_token, status="degraded", last_error="update failed: bad binary"
+        client,
+        target_token,
+        status="degraded",
+        last_error="agent update failed: signature mismatch",
     )
     assert failed_hb.status_code == 200
     assert failed_hb.json()["agent_update"] is None
@@ -242,7 +255,7 @@ def test_rollout_canary_pause_resume_and_rollback(
     assert paused["status"] == "paused"
     assert "auto-pause" in paused["pause_reason"]
     assert paused["targets"][0]["state"] == "failed"
-    assert "bad binary" in paused["targets"][0]["last_error"]
+    assert "signature mismatch" in paused["targets"][0]["last_error"]
 
     resumed = client.post(
         f"/api/v1/updates/rollouts/{rollout['id']}/resume", headers=admin

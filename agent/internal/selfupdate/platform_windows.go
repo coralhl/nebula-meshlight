@@ -52,3 +52,7 @@ func restartAfterCLIUpdate(cfg *config.AgentConfig) error {
 func restartAfterAgentUpdate(cfg *config.AgentConfig, exe string) error {
 	return scheduleWindowsServiceRestart()
 }
+
+func ReexecAfterRollback(cfg *config.AgentConfig) error {
+	return scheduleWindowsServiceRestart()
+}

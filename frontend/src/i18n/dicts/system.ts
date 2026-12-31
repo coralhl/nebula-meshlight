@@ -79,6 +79,9 @@ const dict: Record<string, string> = {
   'Поля': 'Fields',
   'Только изменения': 'Changes only',
   'Показать ещё': 'Show more',
+  'Нет событий по фильтрам.': 'No events match the filters.',
+  'Показано {from}–{to} из {total}': 'Showing {from}–{to} of {total}',
+  'Вперёд': 'Next',
   'система': 'system',
 
   // Updates page

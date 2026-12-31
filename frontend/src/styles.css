@@ -2898,3 +2898,12 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+.route-error {
+  max-width: 480px;
+  margin: 48px auto;
+}
+
+.audit-pager {
+  justify-content: space-between;
+  align-items: center;
+}

@@ -55,6 +55,7 @@ type Agent struct {
 	updateError         string
 	updateFailedVersion string
 	updateFailedAt      time.Time
+	lastGoodMarked      bool
 }
 
 // New builds an agent from persisted configuration.
@@ -425,6 +426,11 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	if a.updateError != "" && lastError == a.updateError {
 		a.updateError = ""
 	}
+	if !a.lastGoodMarked {
+		if err := selfupdate.MarkCurrentHealthy(a.Cfg, a.Version); err == nil {
+			a.lastGoodMarked = true
+		}
+	}
 
 	poll := 15 * time.Second
 	if hb.NextPollSeconds > 0 {
@@ -477,6 +483,19 @@ func (a *Agent) stopSidecars() {
 // Run loops until context cancellation or a fatal authentication error.
 func (a *Agent) Run(ctx context.Context) error {
 	defer a.stopSidecars()
+	rolledBack, rbErr := selfupdate.CheckPendingStartup(a.Cfg)
+	if rbErr != nil && a.Log != nil {
+		a.Log.Warn("selfupdate startup check failed", "error", rbErr)
+	}
+	if rolledBack {
+		if a.Log != nil {
+			a.Log.Error("selfupdate rolled back to last-good after repeated failed starts", "version", a.Version)
+		}
+		if err := selfupdate.ReexecAfterRollback(a.Cfg); err != nil {
+			return err
+		}
+		return errors.New("selfupdate rolled back to last-good")
+	}
 	a.writeStatus("starting", "")
 	if a.Log != nil {
 		defer a.Log.Close()

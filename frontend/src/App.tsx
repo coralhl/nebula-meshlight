@@ -1,5 +1,12 @@
-import { Suspense, lazy, type ComponentType, type LazyExoticComponent } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import {
+  Component,
+  Suspense,
+  lazy,
+  type ComponentType,
+  type LazyExoticComponent,
+  type ReactNode,
+} from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useI18n } from './i18n'
 import { AuthProvider, useAuth } from './auth'
 import Layout from './layout'
@@ -29,6 +36,43 @@ const UsersPage = lazy(() => import('./pages/UsersPage'))
 const SecurityPage = lazy(() => import('./pages/SecurityPage'))
 const SetupWizard = lazy(() => import('./pages/SetupWizard'))
 
+class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  render() {
+    if (this.state.hasError) return <RouteErrorFallback />
+    return this.props.children
+  }
+}
+
+function RouteErrorFallback() {
+  const { t } = useI18n()
+  return (
+    <div className="card route-error" role="alert">
+      <h2>{t('Не удалось загрузить страницу')}</h2>
+      <p className="muted">
+        {t('Файлы интерфейса обновились. Обновите страницу, чтобы загрузить новую версию.')}
+      </p>
+      <button
+        className="btn btn-primary"
+        type="button"
+        onClick={() => window.location.reload()}
+      >
+        {t('Обновить страницу')}
+      </button>
+    </div>
+  )
+}
+
+function RouteBoundary({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  return <RouteErrorBoundary key={location.pathname}>{children}</RouteErrorBoundary>
+}
+
 function PageFallback() {
   const { t } = useI18n()
   return <div className="centered muted">{t('Загрузка...')}</div>
@@ -36,9 +80,11 @@ function PageFallback() {
 
 function lazyElement(Component: LazyExoticComponent<ComponentType>) {
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Component />
-    </Suspense>
+    <RouteBoundary>
+      <Suspense fallback={<PageFallback />}>
+        <Component />
+      </Suspense>
+    </RouteBoundary>
   )
 }
 

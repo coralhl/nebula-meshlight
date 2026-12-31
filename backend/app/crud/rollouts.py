@@ -421,8 +421,10 @@ def reconcile_heartbeat(
         return
     rollout = target.rollout
     release = rollout.release
-    if status in ("error", "degraded"):
-        error_text = (last_error or status)[:1000]
+    error_text = (last_error or status)[:1000]
+    update_failed = error_text.startswith("agent update failed:")
+    unproven_target = agent_version == release.version and target.state != "updated"
+    if status in ("error", "degraded") and (update_failed or unproven_target):
         target.state = "failed"
         target.last_error = error_text
         rollout.status = "paused"

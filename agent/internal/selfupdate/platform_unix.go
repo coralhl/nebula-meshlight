@@ -36,3 +36,11 @@ func restartAfterCLIUpdate(cfg *config.AgentConfig) error {
 func restartAfterAgentUpdate(cfg *config.AgentConfig, exe string) error {
 	return syscall.Exec(exe, os.Args, os.Environ())
 }
+
+func ReexecAfterRollback(cfg *config.AgentConfig) error {
+	exe, err := executablePath()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
+}

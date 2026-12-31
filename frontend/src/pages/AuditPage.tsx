@@ -182,14 +182,16 @@ export default function AuditPage() {
   const [networkFilter, setNetworkFilter] = useState('')
   const [search, setSearch] = useState('')
   const [changesOnly, setChangesOnly] = useState(false)
-  const [limit, setLimit] = useState(100)
+  const pageSize = 100
+  const [offset, setOffset] = useState(0)
   const { data, error, loading, reload } = useAsync(
     () =>
       api.listAuditEvents({
         networkId: networkFilter ? Number(networkFilter) : null,
-        limit,
+        limit: pageSize,
+        offset,
       }),
-    [networkFilter, limit],
+    [networkFilter, offset, pageSize],
   )
 
   const rawEvents: AuditEvent[] = data?.items ?? []
@@ -212,7 +214,8 @@ export default function AuditPage() {
       .toLowerCase()
     return haystack.includes(q)
   })
-  const hasMore = data ? data.total > rawEvents.length : false
+  const hasPrev = offset > 0
+  const hasNext = data ? offset + pageSize < data.total : false
 
   return (
     <div className="page">
@@ -232,7 +235,10 @@ export default function AuditPage() {
           <select
             aria-label={t('Все сети')}
             value={networkFilter}
-            onChange={(e) => setNetworkFilter(e.target.value)}
+            onChange={(e) => {
+              setNetworkFilter(e.target.value)
+              setOffset(0)
+            }}
           >
             <option value="">{t('Все сети')}</option>
             {networks.map((network) => (
@@ -251,7 +257,10 @@ export default function AuditPage() {
             <input
               type="checkbox"
               checked={changesOnly}
-              onChange={(e) => setChangesOnly(e.target.checked)}
+              onChange={(e) => {
+              setChangesOnly(e.target.checked)
+              setOffset(0)
+            }}
             />
             {t('Только изменения')}
           </label>
@@ -259,7 +268,9 @@ export default function AuditPage() {
         {loading && !data ? (
           <Loading />
         ) : events.length === 0 ? (
-          <p className="muted">{t('Событий пока нет.')}</p>
+          <p className="muted">
+            {rawEvents.length > 0 ? t('Нет событий по фильтрам.') : t('Событий пока нет.')}
+          </p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -312,16 +323,33 @@ export default function AuditPage() {
             </table>
           </div>
         )}
-        {hasMore ? (
-          <div className="form-actions" style={{ marginTop: 12 }}>
-            <button
-              className="btn"
-              type="button"
-              disabled={loading}
-              onClick={() => setLimit((value) => Math.min(value + 100, 500))}
-            >
-              {loading ? t('Загрузка...') : t('Показать ещё')}
-            </button>
+        {data && data.total > 0 ? (
+          <div className="form-actions audit-pager" style={{ marginTop: 12 }}>
+            <span className="muted small">
+              {t('Показано {from}–{to} из {total}', {
+                from: offset + 1,
+                to: Math.min(offset + pageSize, data.total),
+                total: data.total,
+              })}
+            </span>
+            <div className="form-actions" style={{ margin: 0 }}>
+              <button
+                className="btn"
+                type="button"
+                disabled={!hasPrev || loading}
+                onClick={() => setOffset((value) => Math.max(0, value - pageSize))}
+              >
+                {t('Назад')}
+              </button>
+              <button
+                className="btn"
+                type="button"
+                disabled={!hasNext || loading}
+                onClick={() => setOffset((value) => value + pageSize)}
+              >
+                {t('Вперёд')}
+              </button>
+            </div>
           </div>
         ) : null}
       </div>
