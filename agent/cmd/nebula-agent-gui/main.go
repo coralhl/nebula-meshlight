@@ -36,7 +36,7 @@ import (
 //go:embed icon.png
 var iconPNG []byte
 
-var version = "0.8.1"
+var version = "0.8.2"
 
 const refreshInterval = 2 * time.Second
 
@@ -72,12 +72,15 @@ type gui struct {
 	errorLabel     *widget.Label
 	logsEntry      *widget.Entry
 
-	mgmtEntry  *widget.Entry
-	nameEntry  *widget.Entry
-	levelSel   *widget.Select
-	connInfo   *ttwidget.Label
-	connStatus *widget.Label
-	saveBtn    *widget.Button
+	mgmtEntry       *widget.Entry
+	nameEntry       *widget.Entry
+	levelSel        *widget.Select
+	connInfo        *ttwidget.Label
+	connStatus      *widget.Label
+	saveBtn         *widget.Button
+	agentTokenEntry *widget.Entry
+	agentTokenState *widget.Label
+	agentTokenBtn   *widget.Button
 
 	lastSnapshot  *statusfile.Status
 	apiToken      string
@@ -165,6 +168,12 @@ func (g *gui) reloadConfig() bool {
 		if g.saveBtn != nil {
 			g.saveBtn.Disable()
 		}
+		if g.agentTokenBtn != nil {
+			g.agentTokenBtn.Disable()
+		}
+		if g.agentTokenState != nil {
+			g.agentTokenState.SetText("Токен агента: agent.json недоступен")
+		}
 		if !g.statusPinned {
 			g.statusPath = config.DefaultStatusFile
 		}
@@ -192,6 +201,16 @@ func (g *gui) reloadConfig() bool {
 	}
 	if g.saveBtn != nil {
 		g.saveBtn.Enable()
+	}
+	if g.agentTokenBtn != nil {
+		g.agentTokenBtn.Enable()
+	}
+	if g.agentTokenState != nil {
+		if strings.TrimSpace(cfg.Token) != "" {
+			g.agentTokenState.SetText("Токен агента: настроен (не отображается)")
+		} else {
+			g.agentTokenState.SetText("Токен агента: не настроен")
+		}
 	}
 	if g.connStatus != nil {
 		g.connStatus.SetText("")
@@ -555,6 +574,15 @@ func (g *gui) buildUI() {
 		widget.NewFormItem("Peer name", g.nameEntry),
 		widget.NewFormItem("Log level", g.levelSel),
 	)
+	g.agentTokenEntry = widget.NewPasswordEntry()
+	g.agentTokenEntry.SetPlaceHolder("nbat_... (в UI: Peer'ы → ⋮ → Токен)")
+	g.agentTokenState = widget.NewLabel("")
+	g.agentTokenState.Wrapping = fyne.TextWrapWord
+	g.agentTokenBtn = widget.NewButton("Сохранить токен агента", func() { g.saveAgentToken() })
+	agentTokenNote := tooltipNote(
+		"ⓘ Токен агента",
+		"Токен агента (nbat_...) выдаётся в интерфейсе NML: Peer'ы → ⋮ → Токен. Он нужен самому агенту для подключения к control plane. Это не NML API-токен (nml_pat_...).",
+	)
 	g.apiTokenEntry = widget.NewPasswordEntry()
 	g.apiTokenEntry.SetPlaceHolder("nml_pat_... (создать в UI: Безопасность → API-токены)")
 	g.apiTokenState = widget.NewLabel("")
@@ -562,7 +590,7 @@ func (g *gui) buildUI() {
 	saveTokenBtn := widget.NewButton("Сохранить API-токен", func() { g.saveAPIToken() })
 	tokenNote := tooltipNote(
 		"ⓘ API-токен",
-		"API-токен нужен для сведений о peer'е и проверки обновлений через NML API. Хранится локально в gui.json с правами 0600 и не показывается. Управление службой Nebula работает без API-токена.",
+		"NML API-токен (nml_pat_...) нужен только GUI: по нему GUI запрашивает сведения о peer'е (доступность, срок сертификата, last seen) и проверку обновлений через NML API. Это не токен агента; токен агента — nbat_... (Peer'ы → ⋮ → Токен).",
 	)
 	connTab := container.NewVScroll(container.NewVBox(
 		g.connInfo,
@@ -570,6 +598,11 @@ func (g *gui) buildUI() {
 		connForm,
 		container.NewHBox(g.saveBtn),
 		g.connStatus,
+		widget.NewSeparator(),
+		widget.NewForm(widget.NewFormItem("Токен агента", g.agentTokenEntry)),
+		container.NewHBox(g.agentTokenBtn),
+		g.agentTokenState,
+		agentTokenNote,
 		widget.NewSeparator(),
 		widget.NewForm(widget.NewFormItem("NML API-токен", g.apiTokenEntry)),
 		container.NewHBox(saveTokenBtn),
@@ -639,6 +672,12 @@ func (g *gui) buildUI() {
 	if g.cfg == nil {
 		g.connInfo.SetText("agent.json не прочитан — нужны права root")
 		g.connInfo.SetToolTip("agent.json не прочитан; запустите GUI с правами администратора/root для настройки.")
+		if g.agentTokenBtn != nil {
+			g.agentTokenBtn.Disable()
+		}
+		if g.agentTokenState != nil {
+			g.agentTokenState.SetText("Токен агента: agent.json недоступен")
+		}
 	} else {
 		g.reloadConfig()
 	}
@@ -902,6 +941,69 @@ func (g *gui) saveConnection() {
 		filepath.Join(g.dataDir, "agent.json"),
 		g.cfg.DataDir, g.cfg.ConfigDir, g.statusPath,
 	))
+}
+
+func (g *gui) updateAgentTokenUI() {
+	if g.agentTokenState == nil {
+		return
+	}
+	if g.cfg != nil && strings.TrimSpace(g.cfg.Token) != "" {
+		g.agentTokenState.SetText("Токен агента: настроен (не отображается)")
+		return
+	}
+	g.agentTokenState.SetText("Токен агента: не настроен")
+}
+
+func (g *gui) saveAgentToken() {
+	if g.cfg == nil {
+		dialog.ShowError(errors.New("agent.json недоступен: запустите GUI с правами администратора/root"), g.win)
+		return
+	}
+	token := strings.TrimSpace(g.agentTokenEntry.Text)
+	if token == "" {
+		dialog.ShowError(errors.New("Введите токен агента (Peer'ы → ⋮ → Токен)"), g.win)
+		return
+	}
+	if strings.HasPrefix(token, "nml_pat_") {
+		dialog.ShowError(errors.New("Это NML API-токен (nml_pat_...), а не токен агента. Нужен токен из Peer'ы → ⋮ → Токен (nbat_...)"), g.win)
+		return
+	}
+	if !strings.HasPrefix(token, "nbat_") {
+		dialog.ShowError(errors.New("Токен агента должен начинаться с nbat_"), g.win)
+		return
+	}
+	g.cfg.Token = token
+	if err := config.Save(g.cfg); err != nil {
+		dialog.ShowError(fmt.Errorf(
+			"не удалось сохранить agent.json: %w (запустите GUI с правами администратора/root)", err,
+		), g.win)
+		return
+	}
+	g.agentTokenEntry.SetText("")
+	g.updateAgentTokenUI()
+	g.connStatus.SetText("Токен агента сохранён. Перезапускаю службу nebula-agent...")
+	if g.agentTokenBtn != nil {
+		g.agentTokenBtn.Disable()
+	}
+	go func() {
+		restartErr := restartAgentService()
+		fyne.Do(func() {
+			if g.agentTokenBtn != nil {
+				g.agentTokenBtn.Enable()
+			}
+			if restartErr != nil {
+				g.connStatus.SetText("Токен сохранён, но службу nebula-agent не удалось перезапустить автоматически: " + restartErr.Error())
+				dialog.ShowInformation(
+					"Токен агента",
+					"Токен сохранён. Перезапустите службу nebula-agent вручную:\nsudo systemctl restart nebula-agent",
+					g.win,
+				)
+				return
+			}
+			g.connStatus.SetText("Токен агента сохранён, служба nebula-agent перезапущена.")
+			dialog.ShowInformation("Токен агента", "Токен сохранён, служба nebula-agent перезапущена.", g.win)
+		})
+	}()
 }
 
 func (g *gui) updateAPITokenUI() {

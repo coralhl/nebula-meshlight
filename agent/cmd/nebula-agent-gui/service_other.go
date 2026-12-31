@@ -13,3 +13,7 @@ func detectNebulaServiceState(unit string) (string, error) {
 func controlNebulaService(unit, action string) error {
 	return errServiceControlUnsupported
 }
+
+func restartAgentService() error {
+	return errServiceControlUnsupported
+}

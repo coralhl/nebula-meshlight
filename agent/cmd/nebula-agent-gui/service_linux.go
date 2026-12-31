@@ -37,7 +37,7 @@ func detectNebulaServiceState(unit string) (string, error) {
 }
 
 func controlNebulaService(unit, action string) error {
-	if action != "start" && action != "stop" {
+	if action != "start" && action != "stop" && action != "restart" {
 		return fmt.Errorf("unsupported service action %q", action)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -50,6 +50,10 @@ func controlNebulaService(unit, action string) error {
 		return errors.New("нужны права root: запустите GUI через sudo или установите polkit (pkexec)")
 	}
 	return runServiceCommand(ctx, pkexec, "systemctl", action, unit)
+}
+
+func restartAgentService() error {
+	return controlNebulaService("nebula-agent.service", "restart")
 }
 
 func runServiceCommand(ctx context.Context, name string, args ...string) error {
