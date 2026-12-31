@@ -2837,8 +2837,14 @@ textarea:focus-visible {
 
   .map-stage .map-summary {
     left: 10px;
-    bottom: 10px;
-    max-width: calc(100% - 160px);
+    bottom: 58px;
+    max-width: calc(100% - 20px);
+    gap: 6px;
+  }
+
+  .map-stage .map-stat {
+    padding: 3px 8px;
+    font-size: 11px;
   }
 
   .map-popup {
