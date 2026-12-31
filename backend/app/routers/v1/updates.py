@@ -31,6 +31,33 @@ def list_releases(
     ]
 
 
+@router.get("/github/releases", response_model=list[update_schemas.GithubReleaseOut])
+def list_github_releases(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(get_current_admin),
+):
+    return crud.github_releases.list_github_releases(db)
+
+
+@router.post("/github/releases/{tag}/download", response_model=schemas.AgentReleaseOut)
+def download_github_release(
+    tag: str,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_admin_step_up),
+):
+    release, created = crud.github_releases.download_github_release(db, tag, admin)
+    if created:
+        crud.audit.record_event(
+            db,
+            user=admin,
+            action="agent_release.download",
+            object_type="agent_release",
+            object_id=release.id,
+            details={"version": release.version, "tag": tag},
+        )
+    return crud.rollouts.serialize_release(release)
+
+
 @router.post(
     "/releases",
     response_model=schemas.AgentReleaseOut,

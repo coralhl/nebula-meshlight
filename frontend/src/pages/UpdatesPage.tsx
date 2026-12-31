@@ -167,6 +167,12 @@ export default function UpdatesPage() {
     },
     [network?.id],
   )
+  const {
+    data: githubReleasesData,
+    error: githubError,
+    loading: githubLoading,
+    reload: reloadGithubReleases,
+  } = useAsync(() => api.getGithubReleases(), [])
   const updates = data?.updates ?? null
   const origin = data?.settings.external_url || window.location.origin
 
@@ -196,6 +202,13 @@ export default function UpdatesPage() {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [confirmPreview, setConfirmPreview] = useState<RolloutPreview | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [githubTag, setGithubTag] = useState('')
+  const githubReleases = githubReleasesData ?? []
+  const downloadableGithubReleases = githubReleases.filter((item) => item.downloadable)
+  const selectedGithubTag = downloadableGithubReleases.some((item) => item.tag === githubTag)
+    ? githubTag
+    : (downloadableGithubReleases.find((item) => !item.downloaded) ??
+        downloadableGithubReleases[0])?.tag ?? ''
 
   useEffect(() => {
     setGroupId('')
@@ -342,6 +355,27 @@ export default function UpdatesPage() {
             ? t('Rollout возобновлён')
             : t('Запущен откат rollout'),
       )
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleDownloadGithubRelease() {
+    if (!selectedGithubTag) return
+    setActionError(null)
+    setNotice(null)
+    setBusy('github')
+    try {
+      const stepUpToken = await requestStepUp()
+      const release = await api.downloadGithubRelease(selectedGithubTag, stepUpToken)
+      setNotice(
+        t('Релиз {version} скачан с GitHub и зарегистрирован', {
+          version: release.version,
+        }),
+      )
+      await Promise.all([reload(), reloadGithubReleases()])
     } catch (err) {
       if (!(err instanceof StepUpCancelled)) setActionError(err)
     } finally {
@@ -690,6 +724,55 @@ export default function UpdatesPage() {
                 {busy === 'scan' ? t('Сканирование...') : t('Найти релизы в каталоге')}
               </button>
             </div>
+            <div className="github-release-picker filters">
+              <label>
+                {t('Релиз на GitHub')}
+                <select
+                  value={selectedGithubTag}
+                  onChange={(e) => setGithubTag(e.target.value)}
+                  disabled={githubLoading || githubReleases.length === 0 || busy !== null}
+                >
+                  {downloadableGithubReleases.length === 0 ? (
+                    <option value="">{t('Нет подписанных релизов')}</option>
+                  ) : null}
+                  {githubReleases.map((item) => (
+                    <option key={item.tag} value={item.tag} disabled={!item.downloadable}>
+                      {item.tag}
+                      {item.downloadable
+                        ? `${item.downloaded ? ` — ${t('скачан')}` : ''}${
+                            item.registered ? ` — ${t('зарегистрирован')}` : ''
+                          }`
+                        : ` — ${t('нет manifest.json и подписи')}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={!selectedGithubTag || busy !== null || githubLoading}
+                onClick={() => void handleDownloadGithubRelease()}
+              >
+                {busy === 'github' ? t('Скачивание...') : t('Скачать с GitHub')}
+              </button>
+              <button
+                className="btn"
+                type="button"
+                disabled={githubLoading || busy !== null}
+                onClick={() => void reloadGithubReleases()}
+              >
+                {t('Обновить список')}
+              </button>
+            </div>
+            {githubError ? <ErrorBox error={githubError} /> : null}
+            {githubLoading && !githubReleasesData ? (
+              <Loading text={t('Загружаем релизы с GitHub...')} />
+            ) : null}
+            {!githubLoading && !githubError && downloadableGithubReleases.length === 0 ? (
+              <p className="muted small" style={{ margin: 0 }}>
+                {t('На GitHub нет релизов с manifest.json и подписью.')}
+              </p>
+            ) : null}
             {sortedReleases.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>
                 {t('Релизы пока не зарегистрированы.')}

@@ -63,6 +63,7 @@ function actionLabel(action: string, t: TFunction): string {
     'user.delete': t('Пользователь удалён'),
     'agent_release.register': t('Релиз агента зарегистрирован'),
     'agent_release.scan': t('Сканирование релизов'),
+    'agent_release.download': t('Релиз скачан с GitHub'),
     'agent_rollout.start': t('Rollout запущен'),
     'agent_rollout.pause': t('Rollout приостановлен'),
     'agent_rollout.resume': t('Rollout возобновлён'),

@@ -395,6 +395,18 @@ export interface AgentReleaseScanResult {
   errors: string[]
 }
 
+export interface GithubRelease {
+  tag: string
+  version: string
+  name: string | null
+  published_at: string | null
+  prerelease: boolean
+  downloadable: boolean
+  downloaded: boolean
+  registered: boolean
+  assets: string[]
+}
+
 export type AgentRolloutStatus = 'active' | 'paused' | 'completed' | 'rolled_back'
 export type AgentRolloutTargetState = 'pending' | 'updated' | 'failed'
 

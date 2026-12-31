@@ -10,6 +10,7 @@ import type {
   BackupStatus,
   CA,
   DnsRecord,
+  GithubRelease,
   Group,
   Invitation,
   InvitationPublicInfo,
@@ -551,6 +552,12 @@ export const api = {
     return request<UpdatesInfo>(`/v1/updates${query}`)
   },
   getAgentReleases: () => request<AgentRelease[]>('/v1/updates/releases'),
+  getGithubReleases: () => request<GithubRelease[]>('/v1/updates/github/releases'),
+  downloadGithubRelease: (tag: string, stepUpToken: string) =>
+    request<AgentRelease>(`/v1/updates/github/releases/${encodeURIComponent(tag)}/download`, {
+      method: 'POST',
+      stepUpToken,
+    }),
   scanAgentReleases: (stepUpToken: string) =>
     request<AgentReleaseScanResult>('/v1/updates/releases/scan', {
       method: 'POST',

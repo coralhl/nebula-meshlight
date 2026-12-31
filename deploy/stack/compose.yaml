@@ -30,7 +30,7 @@ services:
       SQL_ECHO: ${SQL_ECHO:-false}
       NML_RELEASES_DIR: /app/releases
     volumes:
-      - ${RELEASES_PATH:-/mnt/nvme/appdata/nebula-meshlight/releases}:/app/releases:ro
+      - ${RELEASES_PATH:-/mnt/nvme/appdata/nebula-meshlight/releases}:/app/releases
     ports:
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8300}:8300"
 

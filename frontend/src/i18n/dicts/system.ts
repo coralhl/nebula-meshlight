@@ -270,5 +270,17 @@ const dict: Record<string, string> = {
   "уже на релизе": "on target release",
   "Peer удалён навсегда": "Peer permanently deleted",
   "CA": "CA",
+  "Релиз на GitHub": "Release on GitHub",
+  "скачан": "downloaded",
+  "зарегистрирован": "registered",
+  "Скачать с GitHub": "Download from GitHub",
+  "Скачивание...": "Downloading...",
+  "Загружаем релизы с GitHub...": "Loading releases from GitHub...",
+  "На GitHub нет релизов с manifest.json и подписью.": "No GitHub releases with manifest.json and signature.",
+  "Обновить список": "Refresh list",
+  "Релиз {version} скачан с GitHub и зарегистрирован": "Release {version} downloaded from GitHub and registered",
+  "Релиз скачан с GitHub": "Release downloaded from GitHub",
+  "Нет подписанных релизов": "No signed releases",
+  "нет manifest.json и подписи": "no manifest.json and signature",
 }
 export default dict

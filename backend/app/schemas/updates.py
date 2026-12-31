@@ -46,6 +46,18 @@ class ReleaseScanResult(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
+class GithubReleaseOut(BaseModel):
+    tag: str
+    version: str
+    name: str | None = None
+    published_at: str | None = None
+    prerelease: bool = False
+    downloadable: bool = False
+    downloaded: bool = False
+    registered: bool = False
+    assets: list[str] = Field(default_factory=list)
+
+
 RolloutStatus = Literal["active", "paused", "completed", "rolled_back"]
 RolloutTargetState = Literal["pending", "updated", "failed"]
 

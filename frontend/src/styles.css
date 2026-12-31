@@ -902,6 +902,21 @@ input[type='checkbox'] {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
 
+.github-release-picker {
+  align-items: flex-end;
+  margin-bottom: 0;
+}
+
+.github-release-picker > label {
+  flex: 1;
+  min-width: 200px;
+}
+
+.github-release-picker select,
+.github-release-picker .btn {
+  height: 39px;
+}
+
 .form-grid > .error-box,
 .form-grid > .form-actions,
 .form-grid > .field-group,
