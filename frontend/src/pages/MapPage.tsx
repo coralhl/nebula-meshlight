@@ -360,7 +360,7 @@ export default function MapPage() {
   function onSvgPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0) return
     const target = e.target as Element
-    if (target.closest('.map-node-card')) return
+    if (target.closest('.map-node-card, .map-edge-interactive')) return
     const svg = svgRef.current
     if (!svg) return
     try {
@@ -672,7 +672,7 @@ export default function MapPage() {
                           }
                           const countWidth = edge.labels.length > 9 ? 28 : 22
                           return (
-                            <g key={edgeId}>
+                            <g key={edgeId} className="map-edge-interactive">
                               <path
                                 d={path.d}
                                 className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
@@ -681,20 +681,21 @@ export default function MapPage() {
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
-                              {<g
-                              transform={`translate(${path.lx},${path.ly})`}
-                              className="map-edge-count-group"
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
-                              onClick={selectEdge}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' || event.key === ' ') {
-                                  event.preventDefault()
-                                  selectEdge(event)
-                                }
-                              }}
-                            >
+                              <g
+                                transform={`translate(${path.lx},${path.ly})`}
+                                className="map-edge-count-group"
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
+                                onClick={selectEdge}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault()
+                                    event.stopPropagation()
+                                    selectEdge(event)
+                                  }
+                                }}
+                              >
                               <rect
                                 x={-countWidth / 2}
                                 y={-10}
@@ -707,7 +708,7 @@ export default function MapPage() {
                                 {edge.labels.length}
                               </text>
                               <title>{edge.labels.join('\n')}</title>
-                            </g>}
+                            </g>
                             </g>
                           )
                         })
@@ -741,7 +742,7 @@ export default function MapPage() {
                           }
                           const countWidth = edge.labels.length > 9 ? 28 : 22
                           return (
-                            <g key={edgeId}>
+                            <g key={edgeId} className="map-edge-interactive">
                               <path
                                 d={path.d}
                                 className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
@@ -750,20 +751,21 @@ export default function MapPage() {
                               >
                                 <title>{edge.labels.join('\n')}</title>
                               </path>
-                              {<g
-                              transform={`translate(${path.lx},${path.ly})`}
-                              className="map-edge-count-group"
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
-                              onClick={selectEdge}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' || event.key === ' ') {
-                                  event.preventDefault()
-                                  selectEdge(event)
-                                }
-                              }}
-                            >
+                              <g
+                                transform={`translate(${path.lx},${path.ly})`}
+                                className="map-edge-count-group"
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`${t('Политики на связи')}: ${edge.labels.length}`}
+                                onClick={selectEdge}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault()
+                                    event.stopPropagation()
+                                    selectEdge(event)
+                                  }
+                                }}
+                              >
                               <rect
                                 x={-countWidth / 2}
                                 y={-10}
@@ -776,7 +778,7 @@ export default function MapPage() {
                                 {edge.labels.length}
                               </text>
                               <title>{edge.labels.join('\n')}</title>
-                            </g>}
+                            </g>
                             </g>
                           )
                         })
