@@ -1170,7 +1170,11 @@ export default function MapPage() {
                             {peer.name} · {peer.ip}
                             {peer.is_lighthouse ? ' · lighthouse' : ''}
                             {peer.is_relay ? ' · relay' : ''}
-                            {` · ${presenceLabel(peer.presence, t)}`}
+                            {!peer.is_lighthouse && !peer.is_relay && peer.dns_name
+                              ? ` · ${peer.dns_name}`
+                              : ''}
+                            {` · ${presenceLabel(peer.presence, t)}`}{' '}
+                            {peer.hostname ? `· ${peer.hostname}` : ''}
                           </title>
                         </g>
                       )

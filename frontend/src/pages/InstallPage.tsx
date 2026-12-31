@@ -647,9 +647,9 @@ ip addr show nebula0`}
           {t('Control plane:')} <span className="mono">{managementUrl}</span> ·{' '}
           <Link to="/setup-keys">{t('Создать setup key')}</Link>
         </p>
-        <div className="form-grid">
-          <label>
-            {t('Платформа установки')}
+        <div className="form-grid form-grid-dense">
+          <label title={t('Платформа установки')}>
+            {t('Платформа')}
             <select
               value={selectedPlatform}
               onChange={(e) => setPlatform(e.target.value as PlatformKey)}
@@ -662,14 +662,17 @@ ip addr show nebula0`}
                 <option value="windows-amd64">Windows x86_64 (amd64)</option>
               ) : null}
             </select>
-            <span className="field-hint">
+            <span
+              className="field-hint"
+              title={t('Варианты ARM64 и Windows показываются только при наличии файлов релиза на сервере.')}
+            >
               {platformsLoading
                 ? t('Проверяем доступные файлы релизов на сервере...')
-                : t('Варианты ARM64 и Windows показываются только при наличии файлов релиза на сервере.')}
+                : t('ARM64 и Windows — только если их файлы есть на сервере.')}
             </span>
           </label>
-          <label>
-            {t('Ключ установки (setup key)')}
+          <label title={t('Ключ установки (setup key)')}>
+            {t('Ключ установки')}
             <input
               value={setupKey}
               onChange={(e) => setSetupKey(e.target.value)}
@@ -684,8 +687,8 @@ ip addr show nebula0`}
               placeholder="laptop-1"
             />
           </label>
-          <label>
-            {t('Hostname (опционально)')}
+          <label title={t('Hostname (опционально)')}>
+            {t('Hostname')}
             <input
               value={hostname}
               onChange={(e) => setHostname(e.target.value)}

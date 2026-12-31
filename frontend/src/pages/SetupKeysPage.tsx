@@ -165,7 +165,7 @@ export default function SetupKeysPage() {
 
       <div className="card">
         <h2>{t('Создать setup key')}</h2>
-        <form className="form-grid" onSubmit={onCreate}>
+        <form className="form-grid form-grid-dense" onSubmit={onCreate}>
           <label>
             {t('Название ключа')}
             <input
@@ -176,8 +176,8 @@ export default function SetupKeysPage() {
             />
             <span className="field-hint">{t('Видно только в списке ключей')}</span>
           </label>
-          <label>
-            {t("Имя подключаемого peer'а")}
+          <label title={t("Имя подключаемого peer'а")}>
+            {t("Имя peer'а")}
             <input
               value={peerName}
               onChange={(e) => setPeerName(e.target.value)}
@@ -185,8 +185,8 @@ export default function SetupKeysPage() {
             />
             <span className="field-hint">{t('Подставится в команду enroll и на страницу установки')}</span>
           </label>
-          <label>
-            {t('Группа по умолчанию')}
+          <label title={t('Группа по умолчанию')}>
+            {t('Группа')}
             <select value={defaultGroup} onChange={(e) => setDefaultGroup(e.target.value)}>
               <option value="">{t('Без группы')}</option>
               {groups.map((g) => (
@@ -205,23 +205,25 @@ export default function SetupKeysPage() {
             {t('Многоразовый')}
           </label>
           {reusable ? (
-            <label>
-              {t('Максимум использований (пусто = без лимита)')}
+            <label title={t('Максимум использований (пусто = без лимита)')}>
+              {t('Максимум использований')}
               <input
                 type="number"
                 min={1}
                 value={maxUses}
                 onChange={(e) => setMaxUses(e.target.value)}
               />
+              <span className="field-hint">{t('Пусто — без лимита')}</span>
             </label>
           ) : null}
-          <label>
-            {t('Действует до (пусто = 24 часа)')}
+          <label title={t('Действует до (пусто = 24 часа)')}>
+            {t('Действует до')}
             <input
               type="datetime-local"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
             />
+            <span className="field-hint">{t('Пусто — 24 часа')}</span>
           </label>
           <div className="form-actions">
             <button className="btn btn-primary" type="submit">

@@ -473,7 +473,9 @@ export default function Layout() {
           </div>
           <div className="user-chip">
             <span className="avatar">{initials}</span>
-            <span className="user-name">{user?.username}</span>
+            <span className="user-name" title={user?.username}>
+              {user?.username}
+            </span>
             <NavLink
               to="/security"
               className={({ isActive }) =>
