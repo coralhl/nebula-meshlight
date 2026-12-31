@@ -25,6 +25,8 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	fynetooltip "github.com/dweymouth/fyne-tooltip"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"nebula-meshlight/agent/internal/config"
 	"nebula-meshlight/agent/internal/enroll"
@@ -34,7 +36,7 @@ import (
 //go:embed icon.png
 var iconPNG []byte
 
-var version = "0.7.0"
+var version = "0.8.1"
 
 const refreshInterval = 2 * time.Second
 
@@ -73,7 +75,7 @@ type gui struct {
 	mgmtEntry  *widget.Entry
 	nameEntry  *widget.Entry
 	levelSel   *widget.Select
-	connInfo   *widget.Label
+	connInfo   *ttwidget.Label
 	connStatus *widget.Label
 	saveBtn    *widget.Button
 
@@ -87,13 +89,19 @@ type gui struct {
 	apiTokenEntry *widget.Entry
 	apiTokenState *widget.Label
 
+	guiUpdateBtn      *ttwidget.Button
+	latestGUI         *guiReleaseInfo
+	guiUpdateErr      error
+	guiUpdateChecking bool
+	lastGUICheck      time.Time
+
 	serviceLabel     *widget.Label
 	serviceState     string
 	serviceErr       string
 	serviceBusy      bool
 	serviceChecking  bool
 	lastServiceCheck time.Time
-	toggleBtn        *widget.Button
+	toggleBtn        *ttwidget.Button
 
 	enrollMgmt   *widget.Entry
 	enrollKey    *widget.Entry
@@ -413,6 +421,13 @@ func fieldLabel() *widget.Label {
 	return label
 }
 
+func tooltipNote(text, detail string) *ttwidget.Label {
+	label := ttwidget.NewLabel(text)
+	label.Importance = widget.LowImportance
+	label.SetToolTip(detail)
+	return label
+}
+
 func compactCard(content fyne.CanvasObject) fyne.CanvasObject {
 	bg := canvas.NewRectangle(color.NRGBA{R: 0x12, G: 0x1c, B: 0x2e, A: 0xff})
 	bg.CornerRadius = 10
@@ -436,7 +451,7 @@ func (g *gui) buildUI() {
 	g.app.Settings().SetTheme(&nebulaTheme{})
 	g.app.SetIcon(icon)
 	g.win = g.app.NewWindow(fmt.Sprintf("Nebula Meshlight Agent %s", version))
-	g.win.Resize(fyne.NewSize(900, 600))
+	g.win.Resize(fyne.NewSize(640, 600))
 	g.win.CenterOnScreen()
 
 	g.statusLabel = widget.NewLabelWithStyle("Загрузка...", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
@@ -462,12 +477,18 @@ func (g *gui) buildUI() {
 	g.updateDetail.Wrapping = fyne.TextWrapWord
 	g.serviceLabel = fieldLabel()
 	g.serviceLabel.SetText("проверка")
-	g.toggleBtn = widget.NewButtonWithIcon("", theme.MediaStopIcon(), func() { g.toggleNebulaService() })
+	g.toggleBtn = ttwidget.NewButtonWithIcon("", theme.MediaStopIcon(), func() { g.toggleNebulaService() })
+	g.toggleBtn.SetToolTip("Запустить или остановить службу Nebula")
 	g.toggleBtn.Disable()
 
-	openButton := widget.NewButtonWithIcon("", theme.HomeIcon(), func() { g.openControlPanel() })
-	refreshButton := widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() { go g.refreshStatus() })
-	quitButton := widget.NewButtonWithIcon("", theme.LogoutIcon(), func() { g.app.Quit() })
+	openButton := ttwidget.NewButtonWithIcon("", theme.HomeIcon(), func() { g.openControlPanel() })
+	openButton.SetToolTip("Открыть панель управления в браузере")
+	refreshButton := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() { go g.refreshStatus() })
+	refreshButton.SetToolTip("Обновить статус")
+	quitButton := ttwidget.NewButtonWithIcon("", theme.LogoutIcon(), func() { g.app.Quit() })
+	quitButton.SetToolTip("Выйти из GUI (служба nebula-agent продолжит работу)")
+	g.guiUpdateBtn = ttwidget.NewButton("Обновить GUI", func() { g.installGUIUpdate() })
+	g.guiUpdateBtn.Hide()
 
 	serviceTile := compactCard(container.NewVBox(
 		smallHeading("Nebula"),
@@ -481,6 +502,7 @@ func (g *gui) buildUI() {
 	updateTile := compactCard(container.NewVBox(
 		smallHeading("Обновления"),
 		g.updateLabel,
+		g.guiUpdateBtn,
 	))
 	tiles := container.NewGridWithColumns(3, serviceTile, peerTile, updateTile)
 
@@ -512,12 +534,12 @@ func (g *gui) buildUI() {
 	g.logsEntry.Wrapping = fyne.TextWrapOff
 	g.logsEntry.TextStyle = fyne.TextStyle{Monospace: true}
 	logsTab := container.NewBorder(
-		widget.NewLabel("Последние строки лога агента (из status.json)"),
+		tooltipNote("Лог агента", "Последние строки лога агента (из status.json)"),
 		nil, nil, nil,
 		g.logsEntry,
 	)
 
-	g.connInfo = widget.NewLabel("—")
+	g.connInfo = ttwidget.NewLabel("—")
 	g.connInfo.Wrapping = fyne.TextWrapWord
 	g.mgmtEntry = widget.NewEntry()
 	g.mgmtEntry.SetPlaceHolder("https://control.example.com:8300")
@@ -538,8 +560,10 @@ func (g *gui) buildUI() {
 	g.apiTokenState = widget.NewLabel("")
 	g.apiTokenState.Wrapping = fyne.TextWrapWord
 	saveTokenBtn := widget.NewButton("Сохранить API-токен", func() { g.saveAPIToken() })
-	tokenNote := widget.NewLabel("API-токен нужен для сведений о peer'е и проверки обновлений через NML API. Хранится локально в gui.json с правами 0600 и не показывается. Управление службой Nebula работает без API-токена.")
-	tokenNote.Wrapping = fyne.TextWrapWord
+	tokenNote := tooltipNote(
+		"ⓘ API-токен",
+		"API-токен нужен для сведений о peer'е и проверки обновлений через NML API. Хранится локально в gui.json с правами 0600 и не показывается. Управление службой Nebula работает без API-токена.",
+	)
 	connTab := container.NewVScroll(container.NewVBox(
 		g.connInfo,
 		widget.NewSeparator(),
@@ -577,8 +601,10 @@ func (g *gui) buildUI() {
 		widget.NewFormItem("Hostname", g.enrollHost),
 		widget.NewFormItem("Режим службы", g.enrollMode),
 	)
-	enrollNote := widget.NewLabel("Enroll записывает node.key и agent.json в системные каталоги; для этого GUI нужны права root/администратора. После enroll запустите службу nebula-agent (или перезапустите её).")
-	enrollNote.Wrapping = fyne.TextWrapWord
+	enrollNote := tooltipNote(
+		"ⓘ Enroll",
+		"Enroll записывает node.key и agent.json в системные каталоги; для этого GUI нужны права root/администратора. После enroll запустите службу nebula-agent (или перезапустите её).",
+	)
 	enrollTab := container.NewVScroll(container.NewVBox(
 		enrollNote,
 		enrollForm,
@@ -607,10 +633,12 @@ func (g *gui) buildUI() {
 		container.NewBorder(nil, nil, headerLeft, headerRight),
 		widget.NewSeparator(),
 	)
-	g.win.SetContent(container.NewBorder(header, nil, nil, nil, tabs))
+	content := container.NewBorder(header, nil, nil, nil, tabs)
+	g.win.SetContent(fynetooltip.AddWindowToolTipLayer(content, g.win.Canvas()))
 	g.win.SetCloseIntercept(func() { g.win.Hide() })
 	if g.cfg == nil {
-		g.connInfo.SetText("agent.json не прочитан; запустите GUI с правами администратора/root для настройки.")
+		g.connInfo.SetText("agent.json не прочитан — нужны права root")
+		g.connInfo.SetToolTip("agent.json не прочитан; запустите GUI с правами администратора/root для настройки.")
 	} else {
 		g.reloadConfig()
 	}
@@ -690,6 +718,7 @@ func (g *gui) refreshStatus() {
 
 func (g *gui) applyStatus(snapshot *statusfile.Status, err error) {
 	g.lastSnapshot = snapshot
+	g.maybeCheckGUIUpdate()
 	if err != nil || snapshot == nil {
 		g.maybeCheckServiceState()
 		g.updateServiceToggleUI()
@@ -960,12 +989,14 @@ func (g *gui) updateServiceToggleUI() {
 		g.serviceLabel.SetText("direct")
 		g.toggleBtn.SetText("")
 		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.SetToolTip("Служба Nebula управляется агентом в режиме direct")
 		g.toggleBtn.Disable()
 		return
 	}
 	if g.serviceBusy {
 		g.serviceLabel.SetText("выполняется...")
 		g.toggleBtn.SetText("")
+		g.toggleBtn.SetToolTip("Выполняется действие со службой Nebula")
 		g.toggleBtn.Disable()
 		return
 	}
@@ -973,6 +1004,7 @@ func (g *gui) updateServiceToggleUI() {
 		g.serviceLabel.SetText("ошибка")
 		g.toggleBtn.SetText("")
 		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.SetToolTip("Состояние службы Nebula недоступно: " + g.serviceErr)
 		g.toggleBtn.Disable()
 		return
 	}
@@ -981,6 +1013,7 @@ func (g *gui) updateServiceToggleUI() {
 		g.serviceLabel.SetText("активна")
 		g.toggleBtn.SetText("")
 		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.SetToolTip("Остановить службу Nebula")
 		g.toggleBtn.Enable()
 	case "inactive", "failed":
 		if g.serviceState == "failed" {
@@ -990,15 +1023,18 @@ func (g *gui) updateServiceToggleUI() {
 		}
 		g.toggleBtn.SetText("")
 		g.toggleBtn.SetIcon(theme.MediaPlayIcon())
+		g.toggleBtn.SetToolTip("Запустить службу Nebula")
 		g.toggleBtn.Enable()
 	case "activating", "deactivating", "reloading":
 		g.serviceLabel.SetText("...")
 		g.toggleBtn.SetText("")
+		g.toggleBtn.SetToolTip("Служба Nebula изменяет состояние…")
 		g.toggleBtn.Disable()
 	default:
 		g.serviceLabel.SetText("—")
 		g.toggleBtn.SetText("")
 		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.SetToolTip("Служба Nebula недоступна")
 		g.toggleBtn.Disable()
 	}
 }
@@ -1168,6 +1204,43 @@ func (g *gui) applyUpdateInfo() {
 	if g.lastSnapshot != nil && g.lastSnapshot.AgentVersion != "" {
 		agentVersion = g.lastSnapshot.AgentVersion
 	}
+	guiLatest := ""
+	guiAvailable := false
+	if g.latestGUI != nil && strings.TrimSpace(g.latestGUI.Version) != "" {
+		guiLatest = g.latestGUI.Version
+		guiAvailable = compareVersions(guiLatest, version) > 0 && g.latestGUI.AssetURL != ""
+	}
+	g.setGUIUpdateButton(guiAvailable, guiLatest)
+
+	details := []string{fmt.Sprintf("GUI %s", version)}
+	if guiAvailable {
+		details = append(details, fmt.Sprintf("→ %s", guiLatest))
+	}
+	agentAvailable := false
+	agentChecked := false
+	if g.apiToken != "" {
+		if g.nmlUpdateErr == nil && g.nmlUpdates != nil {
+			info := g.nmlUpdates
+			agentChecked = true
+			agentAvailable = info.AgentUpdateAvailable || info.PeerStatus == "outdated"
+			if info.AgentInstalled != "" && compareVersions(info.AgentInstalled, agentVersion) > 0 {
+				agentAvailable = true
+			}
+			details = append(details, fmt.Sprintf("агент %s", agentVersion))
+			if info.AgentInstalled != "" {
+				details = append(details, fmt.Sprintf("пакет %s", info.AgentInstalled))
+			}
+		} else {
+			details = append(details, fmt.Sprintf("агент %s", agentVersion))
+		}
+	}
+	if guiAvailable || (agentChecked && agentAvailable) {
+		g.updateLabel.SetText("доступно")
+		g.updateLabel.Importance = widget.WarningImportance
+		g.updateLabel.Refresh()
+		g.updateDetail.SetText(strings.Join(details, " · "))
+		return
+	}
 	if g.apiToken == "" {
 		g.updateLabel.SetText("нужен токен")
 		g.updateLabel.Importance = widget.WarningImportance
@@ -1179,33 +1252,18 @@ func (g *gui) applyUpdateInfo() {
 		g.updateLabel.SetText("ошибка")
 		g.updateLabel.Importance = widget.WarningImportance
 		g.updateLabel.Refresh()
-		g.updateDetail.SetText(fmt.Sprintf("GUI %s · агент %s", version, agentVersion))
+		g.updateDetail.SetText(strings.Join(details, " · "))
 		return
 	}
 	if g.nmlUpdates == nil {
 		g.updateLabel.SetText("проверка...")
 		g.updateLabel.Importance = widget.MediumImportance
 		g.updateLabel.Refresh()
-		g.updateDetail.SetText(fmt.Sprintf("GUI %s · агент %s", version, agentVersion))
+		g.updateDetail.SetText(strings.Join(details, " · "))
 		return
 	}
-	info := g.nmlUpdates
-	available := info.AgentUpdateAvailable || info.PeerStatus == "outdated"
-	if info.AgentInstalled != "" && compareVersions(info.AgentInstalled, agentVersion) > 0 {
-		available = true
-	}
-	details := []string{fmt.Sprintf("GUI %s", version), fmt.Sprintf("агент %s", agentVersion)}
-	if info.AgentInstalled != "" {
-		details = append(details, fmt.Sprintf("пакет %s", info.AgentInstalled))
-	}
-	if available {
-		g.updateLabel.SetText("доступно")
-		g.updateLabel.Importance = widget.WarningImportance
-		details = append(details, "install-gui.sh --update")
-	} else {
-		g.updateLabel.SetText("актуально")
-		g.updateLabel.Importance = widget.SuccessImportance
-	}
+	g.updateLabel.SetText("актуально")
+	g.updateLabel.Importance = widget.SuccessImportance
 	g.updateLabel.Refresh()
 	g.updateDetail.SetText(strings.Join(details, " · "))
 }
