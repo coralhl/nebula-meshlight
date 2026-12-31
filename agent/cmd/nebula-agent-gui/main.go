@@ -3,10 +3,15 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"image/color"
+	"io"
+	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -14,10 +19,11 @@ import (
 
 	"fyne.io/fyne/v2"
 	fyneapp "fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"nebula-meshlight/agent/internal/config"
@@ -42,19 +48,27 @@ type gui struct {
 	statusPinned bool
 	cfg          *config.AgentConfig
 
-	statusLabel  *widget.Label
-	versionLabel *widget.Label
-	hostLabel    *widget.Label
-	peerLabel    *widget.Label
-	ipLabel      *widget.Label
-	netLabel     *widget.Label
-	urlLabel     *widget.Label
-	modeLabel    *widget.Label
-	stateLabel   *widget.Label
-	updatedLabel *widget.Label
-	driftLabel   *widget.Label
-	errorLabel   *widget.Label
-	logsEntry    *widget.Entry
+	statusLabel    *widget.Label
+	headerSubtitle *widget.Label
+	versionLabel   *widget.Label
+	platformLabel  *widget.Label
+	presenceLabel  *widget.Label
+	lastSeenLabel  *widget.Label
+	certLabel      *widget.Label
+	renewLabel     *widget.Label
+	updateLabel    *widget.Label
+	updateDetail   *widget.Label
+	hostLabel      *widget.Label
+	peerLabel      *widget.Label
+	ipLabel        *widget.Label
+	netLabel       *widget.Label
+	urlLabel       *widget.Label
+	modeLabel      *widget.Label
+	stateLabel     *widget.Label
+	updatedLabel   *widget.Label
+	driftLabel     *widget.Label
+	errorLabel     *widget.Label
+	logsEntry      *widget.Entry
 
 	mgmtEntry  *widget.Entry
 	nameEntry  *widget.Entry
@@ -62,6 +76,24 @@ type gui struct {
 	connInfo   *widget.Label
 	connStatus *widget.Label
 	saveBtn    *widget.Button
+
+	lastSnapshot  *statusfile.Status
+	apiToken      string
+	peerFetching  bool
+	lastPeerFetch time.Time
+	nmlDetails    *nmlPeerDetails
+	nmlUpdates    *nmlUpdateInfo
+	nmlUpdateErr  error
+	apiTokenEntry *widget.Entry
+	apiTokenState *widget.Label
+
+	serviceLabel     *widget.Label
+	serviceState     string
+	serviceErr       string
+	serviceBusy      bool
+	serviceChecking  bool
+	lastServiceCheck time.Time
+	toggleBtn        *widget.Button
 
 	enrollMgmt   *widget.Entry
 	enrollKey    *widget.Entry
@@ -85,9 +117,28 @@ func main() {
 		configDir:  *configDir,
 		statusPath: *statusFlag,
 	}
+	instance, err := acquireSingleInstance()
+	if err != nil {
+		if errors.Is(err, errAlreadyRunning) {
+			fmt.Fprintln(os.Stderr, "nebula-agent-gui: already running")
+			return
+		}
+		fmt.Fprintf(os.Stderr, "nebula-agent-gui: %v\n", err)
+		os.Exit(1)
+	}
+	defer instance.Close()
+
 	g.statusPinned = *statusFlag != ""
+	g.apiToken = loadAPIToken()
 	g.reloadConfig()
 	g.buildUI()
+	if activations := instance.Activations(); activations != nil {
+		go func() {
+			for range activations {
+				fyne.Do(func() { g.showWindow() })
+			}
+		}()
+	}
 	g.refreshStatusSync()
 	g.setupTray()
 	g.win.ShowAndRun()
@@ -140,6 +191,221 @@ func (g *gui) reloadConfig() bool {
 	return true
 }
 
+type guiSettings struct {
+	APIToken string `json:"api_token,omitempty"`
+}
+
+func guiSettingsPath() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "nebula-meshlight-agent", "gui.json")
+}
+
+func loadAPIToken() string {
+	if env := strings.TrimSpace(os.Getenv("NML_API_TOKEN")); env != "" {
+		return env
+	}
+	data, err := os.ReadFile(guiSettingsPath())
+	if err != nil {
+		return ""
+	}
+	var settings guiSettings
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(settings.APIToken)
+}
+
+func storeAPIToken(token string) error {
+	path := guiSettingsPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(guiSettings{APIToken: token}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+func nmlErrorFromResponse(resp *http.Response) error {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var envelope struct {
+		Detail string `json:"detail"`
+		Code   string `json:"code"`
+	}
+	if json.Unmarshal(raw, &envelope) == nil && envelope.Detail != "" {
+		return fmt.Errorf("NML API %d (%s): %s", resp.StatusCode, envelope.Code, envelope.Detail)
+	}
+	return fmt.Errorf("NML API HTTP %d", resp.StatusCode)
+}
+
+type nmlPeerDetails struct {
+	Status        string
+	Presence      string
+	ValidUntil    string
+	CertRenewAt   string
+	LastSeen      string
+	Hostname      string
+	OS            string
+	Arch          string
+	OSVersion     string
+	KernelVersion string
+}
+
+type nmlUpdateInfo struct {
+	AgentInstalled       string
+	AgentUpdateAvailable bool
+	PeerStatus           string
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func fetchPeerNMLDetails(baseURL, token string, networkID, peerID int) (nmlPeerDetails, error) {
+	req, err := http.NewRequest(
+		http.MethodGet,
+		fmt.Sprintf("%s/api/v1/networks/%d/peers/%d", strings.TrimRight(baseURL, "/"), networkID, peerID),
+		nil,
+	)
+	if err != nil {
+		return nmlPeerDetails{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nmlPeerDetails{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nmlPeerDetails{}, nmlErrorFromResponse(resp)
+	}
+	var peer struct {
+		Status        string  `json:"status"`
+		Presence      string  `json:"presence"`
+		ValidUntil    *string `json:"valid_until"`
+		CertRenewAt   *string `json:"cert_renew_at"`
+		LastSeen      *string `json:"last_seen"`
+		Hostname      *string `json:"hostname"`
+		OS            *string `json:"os"`
+		Arch          *string `json:"arch"`
+		OSVersion     *string `json:"os_version"`
+		KernelVersion *string `json:"kernel_version"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&peer); err != nil {
+		return nmlPeerDetails{}, err
+	}
+	return nmlPeerDetails{
+		Status:        peer.Status,
+		Presence:      peer.Presence,
+		ValidUntil:    derefString(peer.ValidUntil),
+		CertRenewAt:   derefString(peer.CertRenewAt),
+		LastSeen:      derefString(peer.LastSeen),
+		Hostname:      derefString(peer.Hostname),
+		OS:            derefString(peer.OS),
+		Arch:          derefString(peer.Arch),
+		OSVersion:     derefString(peer.OSVersion),
+		KernelVersion: derefString(peer.KernelVersion),
+	}, nil
+}
+
+func fetchNMLUpdates(baseURL, token string, networkID, peerID int) (nmlUpdateInfo, error) {
+	req, err := http.NewRequest(
+		http.MethodGet,
+		fmt.Sprintf("%s/api/v1/updates?network_id=%d", strings.TrimRight(baseURL, "/"), networkID),
+		nil,
+	)
+	if err != nil {
+		return nmlUpdateInfo{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nmlUpdateInfo{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nmlUpdateInfo{}, nmlErrorFromResponse(resp)
+	}
+	var payload struct {
+		NebulaAgent struct {
+			Installed       *string `json:"installed"`
+			UpdateAvailable bool    `json:"update_available"`
+		} `json:"nebula_agent"`
+		Peers struct {
+			Items []struct {
+				PeerID int    `json:"peer_id"`
+				Status string `json:"status"`
+			} `json:"items"`
+		} `json:"peers"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nmlUpdateInfo{}, err
+	}
+	info := nmlUpdateInfo{
+		AgentInstalled:       derefString(payload.NebulaAgent.Installed),
+		AgentUpdateAvailable: payload.NebulaAgent.UpdateAvailable,
+	}
+	for _, item := range payload.Peers.Items {
+		if item.PeerID == peerID {
+			info.PeerStatus = item.Status
+			break
+		}
+	}
+	return info, nil
+}
+
+func compareVersions(a, b string) int {
+	parse := func(v string) []int {
+		v = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(v), "v"), "V")
+		if i := strings.IndexAny(v, "-+"); i >= 0 {
+			v = v[:i]
+		}
+		parts := strings.Split(v, ".")
+		out := make([]int, 3)
+		for i := 0; i < len(parts) && i < 3; i++ {
+			var n int
+			fmt.Sscanf(parts[i], "%d", &n)
+			out[i] = n
+		}
+		return out
+	}
+	av, bv := parse(a), parse(b)
+	for i := 0; i < 3; i++ {
+		if av[i] < bv[i] {
+			return -1
+		}
+		if av[i] > bv[i] {
+			return 1
+		}
+	}
+	return 0
+}
+
+func formatAPITime(value string) string {
+	if value == "" {
+		return "—"
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return value
+	}
+	return parsed.Local().Format("2006-01-02 15:04:05")
+}
+
 func fieldLabel() *widget.Label {
 	label := widget.NewLabel("—")
 	label.Wrapping = fyne.TextWrapWord
@@ -147,12 +413,30 @@ func fieldLabel() *widget.Label {
 	return label
 }
 
+func compactCard(content fyne.CanvasObject) fyne.CanvasObject {
+	bg := canvas.NewRectangle(color.NRGBA{R: 0x12, G: 0x1c, B: 0x2e, A: 0xff})
+	bg.CornerRadius = 10
+	bg.StrokeColor = color.NRGBA{R: 0x33, G: 0x41, B: 0x55, A: 0xff}
+	bg.StrokeWidth = 1
+	return container.NewStack(bg, container.NewPadded(content))
+}
+
+func smallHeading(text string) *widget.Label {
+	return widget.NewLabelWithStyle(text, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+}
+
+func kvRow(label string, value *widget.Label) fyne.CanvasObject {
+	caption := widget.NewLabelWithStyle(label, fyne.TextAlignLeading, fyne.TextStyle{})
+	return container.NewBorder(nil, nil, container.NewGridWrap(fyne.NewSize(88, 20), caption), nil, value)
+}
+
 func (g *gui) buildUI() {
 	icon := fyne.NewStaticResource("icon.png", iconPNG)
 	g.app = fyneapp.NewWithID("io.nebulameshlight.agent")
+	g.app.Settings().SetTheme(&nebulaTheme{})
 	g.app.SetIcon(icon)
 	g.win = g.app.NewWindow(fmt.Sprintf("Nebula Meshlight Agent %s", version))
-	g.win.Resize(fyne.NewSize(780, 600))
+	g.win.Resize(fyne.NewSize(900, 600))
 	g.win.CenterOnScreen()
 
 	g.statusLabel = widget.NewLabelWithStyle("Загрузка...", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
@@ -168,34 +452,61 @@ func (g *gui) buildUI() {
 	g.driftLabel = fieldLabel()
 	g.errorLabel = fieldLabel()
 	g.errorLabel.Importance = widget.DangerImportance
+	g.platformLabel = fieldLabel()
+	g.presenceLabel = fieldLabel()
+	g.lastSeenLabel = fieldLabel()
+	g.certLabel = fieldLabel()
+	g.renewLabel = fieldLabel()
+	g.updateLabel = fieldLabel()
+	g.updateDetail = fieldLabel()
+	g.updateDetail.Wrapping = fyne.TextWrapWord
+	g.serviceLabel = fieldLabel()
+	g.serviceLabel.SetText("проверка")
+	g.toggleBtn = widget.NewButtonWithIcon("", theme.MediaStopIcon(), func() { g.toggleNebulaService() })
+	g.toggleBtn.Disable()
 
-	openButton := widget.NewButton("Открыть панель управления", func() { g.openControlPanel() })
-	refreshButton := widget.NewButton("Обновить", func() { go g.refreshStatus() })
-	quitButton := widget.NewButton("Выход", func() { g.app.Quit() })
+	openButton := widget.NewButtonWithIcon("", theme.HomeIcon(), func() { g.openControlPanel() })
+	refreshButton := widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() { go g.refreshStatus() })
+	quitButton := widget.NewButtonWithIcon("", theme.LogoutIcon(), func() { g.app.Quit() })
 
-	statusForm := widget.NewForm(
-		widget.NewFormItem("Агент", g.versionLabel),
-		widget.NewFormItem("Хост", g.hostLabel),
-		widget.NewFormItem("Peer", g.peerLabel),
-		widget.NewFormItem("Overlay IP", g.ipLabel),
-		widget.NewFormItem("Network ID", g.netLabel),
-		widget.NewFormItem("Control plane", g.urlLabel),
-		widget.NewFormItem("Режим службы", g.modeLabel),
-		widget.NewFormItem("Applied state", g.stateLabel),
-		widget.NewFormItem("Обновлено", g.updatedLabel),
-		widget.NewFormItem("Drift", g.driftLabel),
-		widget.NewFormItem("Последняя ошибка", g.errorLabel),
+	serviceTile := compactCard(container.NewVBox(
+		smallHeading("Nebula"),
+		g.serviceLabel,
+	))
+	peerTile := compactCard(container.NewVBox(
+		smallHeading("Peer"),
+		g.peerLabel,
+		g.ipLabel,
+	))
+	updateTile := compactCard(container.NewVBox(
+		smallHeading("Обновления"),
+		g.updateLabel,
+	))
+	tiles := container.NewGridWithColumns(3, serviceTile, peerTile, updateTile)
+
+	leftCard := compactCard(container.NewVBox(
+		smallHeading("Узел"),
+		kvRow("Сеть", g.netLabel),
+		kvRow("Host", g.hostLabel),
+		kvRow("ОС", g.platformLabel),
+		kvRow("State", g.stateLabel),
+		kvRow("Drift", g.driftLabel),
+		kvRow("Ошибка", g.errorLabel),
+	))
+	rightCard := compactCard(container.NewVBox(
+		smallHeading("Связь"),
+		kvRow("Доступ.", g.presenceLabel),
+		kvRow("Серт.", g.certLabel),
+		kvRow("Продл.", g.renewLabel),
+		kvRow("Обновл.", g.updatedLabel),
+		kvRow("Режим", g.modeLabel),
+		kvRow("Детали", g.updateDetail),
+	))
+	overviewContent := container.NewVBox(
+		tiles,
+		container.NewGridWithColumns(2, leftCard, rightCard),
 	)
-	statusTab := container.NewBorder(
-		container.NewVBox(
-			container.NewHBox(g.statusLabel, layout.NewSpacer(), openButton, refreshButton),
-			widget.NewSeparator(),
-		),
-		container.NewHBox(layout.NewSpacer(), quitButton),
-		nil,
-		nil,
-		container.NewVScroll(statusForm),
-	)
+	statusTab := container.NewPadded(overviewContent)
 
 	g.logsEntry = widget.NewMultiLineEntry()
 	g.logsEntry.Wrapping = fyne.TextWrapOff
@@ -222,12 +533,24 @@ func (g *gui) buildUI() {
 		widget.NewFormItem("Peer name", g.nameEntry),
 		widget.NewFormItem("Log level", g.levelSel),
 	)
+	g.apiTokenEntry = widget.NewPasswordEntry()
+	g.apiTokenEntry.SetPlaceHolder("nml_pat_... (создать в UI: Безопасность → API-токены)")
+	g.apiTokenState = widget.NewLabel("")
+	g.apiTokenState.Wrapping = fyne.TextWrapWord
+	saveTokenBtn := widget.NewButton("Сохранить API-токен", func() { g.saveAPIToken() })
+	tokenNote := widget.NewLabel("API-токен нужен для сведений о peer'е и проверки обновлений через NML API. Хранится локально в gui.json с правами 0600 и не показывается. Управление службой Nebula работает без API-токена.")
+	tokenNote.Wrapping = fyne.TextWrapWord
 	connTab := container.NewVScroll(container.NewVBox(
 		g.connInfo,
 		widget.NewSeparator(),
 		connForm,
 		container.NewHBox(g.saveBtn),
 		g.connStatus,
+		widget.NewSeparator(),
+		widget.NewForm(widget.NewFormItem("NML API-токен", g.apiTokenEntry)),
+		container.NewHBox(saveTokenBtn),
+		g.apiTokenState,
+		tokenNote,
 	))
 
 	g.enrollMgmt = widget.NewEntry()
@@ -264,12 +587,27 @@ func (g *gui) buildUI() {
 	))
 
 	tabs := container.NewAppTabs(
-		container.NewTabItem("Статус", statusTab),
+		container.NewTabItem("Обзор", statusTab),
 		container.NewTabItem("Логи", logsTab),
 		container.NewTabItem("Подключение", connTab),
 		container.NewTabItem("Enroll", enrollTab),
 	)
-	g.win.SetContent(tabs)
+	iconImage := canvas.NewImageFromResource(icon)
+	iconImage.FillMode = canvas.ImageFillContain
+	iconImage.SetMinSize(fyne.NewSize(32, 32))
+	title := widget.NewLabelWithStyle(
+		"Nebula Meshlight",
+		fyne.TextAlignLeading,
+		fyne.TextStyle{Bold: true},
+	)
+	g.headerSubtitle = widget.NewLabel(version)
+	headerLeft := container.NewHBox(iconImage, container.NewVBox(title, g.headerSubtitle))
+	headerRight := container.NewHBox(g.statusLabel, g.toggleBtn, openButton, refreshButton, quitButton)
+	header := container.NewVBox(
+		container.NewBorder(nil, nil, headerLeft, headerRight),
+		widget.NewSeparator(),
+	)
+	g.win.SetContent(container.NewBorder(header, nil, nil, nil, tabs))
 	g.win.SetCloseIntercept(func() { g.win.Hide() })
 	if g.cfg == nil {
 		g.connInfo.SetText("agent.json не прочитан; запустите GUI с правами администратора/root для настройки.")
@@ -280,6 +618,7 @@ func (g *gui) buildUI() {
 		g.enrollMgmt.SetText(g.cfg.ManagementURL)
 		g.enrollName.SetText(g.cfg.Name)
 	}
+	g.updateAPITokenUI()
 }
 
 func (g *gui) setupTray() {
@@ -350,21 +689,40 @@ func (g *gui) refreshStatus() {
 }
 
 func (g *gui) applyStatus(snapshot *statusfile.Status, err error) {
+	g.lastSnapshot = snapshot
 	if err != nil || snapshot == nil {
-		g.statusLabel.SetText("Статус агента недоступен")
+		g.maybeCheckServiceState()
+		g.updateServiceToggleUI()
+		g.statusLabel.SetText("● нет статуса")
 		g.statusLabel.Importance = widget.WarningImportance
+		if g.headerSubtitle != nil {
+			g.headerSubtitle.SetText(version)
+		}
 		g.statusLabel.Refresh()
 		g.versionLabel.SetText(version)
 		for _, label := range []*widget.Label{
 			g.hostLabel, g.peerLabel, g.ipLabel, g.netLabel,
 			g.urlLabel, g.modeLabel, g.stateLabel, g.updatedLabel,
-			g.driftLabel, g.errorLabel,
+			g.driftLabel, g.errorLabel, g.platformLabel,
+			g.presenceLabel, g.lastSeenLabel, g.certLabel, g.renewLabel,
+			g.updateLabel, g.updateDetail,
 		} {
 			label.SetText("—")
 		}
+		g.platformLabel.SetText("—")
+		g.updateLabel.SetText("Обновления: —")
+		g.updateDetail.SetText("status.json недоступен; проверьте запуск агента")
 		updated := time.Now().Format("2006-01-02 15:04:05")
-		g.updatedLabel.SetText(fmt.Sprintf("%s (status.json не прочитан: %v)", updated, err))
-		g.logsEntry.SetText("status.json недоступен: " + err.Error())
+		if err != nil {
+			g.updatedLabel.SetText(fmt.Sprintf("%s (status.json не прочитан: %v)", updated, err))
+		} else {
+			g.updatedLabel.SetText(updated + " (status.json недоступен)")
+		}
+		if err != nil {
+			g.logsEntry.SetText("status.json недоступен: " + err.Error())
+		} else {
+			g.logsEntry.SetText("status.json недоступен")
+		}
 		g.updateTray("Nebula Meshlight: нет статуса")
 		return
 	}
@@ -392,9 +750,18 @@ func (g *gui) applyStatus(snapshot *statusfile.Status, err error) {
 	} else {
 		trayText = "Nebula Meshlight: " + statusText
 	}
-	g.statusLabel.SetText(statusText)
+	g.statusLabel.SetText("● " + statusText)
 	g.statusLabel.Importance = importance
 	g.statusLabel.Refresh()
+	if g.headerSubtitle != nil {
+		if snapshot.PeerName != "" && snapshot.OverlayIP != "" {
+			g.headerSubtitle.SetText(snapshot.PeerName + " · " + snapshot.OverlayIP)
+		} else if snapshot.PeerName != "" {
+			g.headerSubtitle.SetText(snapshot.PeerName)
+		} else {
+			g.headerSubtitle.SetText("v" + version)
+		}
+	}
 	g.versionLabel.SetText(fmt.Sprintf("%s · GUI %s", snapshot.AgentVersion, version))
 	g.hostLabel.SetText(snapshot.Hostname)
 	if snapshot.PeerName == "" {
@@ -412,15 +779,40 @@ func (g *gui) applyStatus(snapshot *statusfile.Status, err error) {
 	} else {
 		g.netLabel.SetText(fmt.Sprintf("%d", snapshot.NetworkID))
 	}
+	platform := snapshot.OS
+	if snapshot.Arch != "" {
+		if platform != "" {
+			platform += "/"
+		}
+		platform += snapshot.Arch
+	}
+	if snapshot.OSVersion != "" {
+		if platform != "" {
+			platform += " · "
+		}
+		platform += snapshot.OSVersion
+	}
+	if platform == "" {
+		g.platformLabel.SetText("—")
+	} else {
+		g.platformLabel.SetText(platform)
+	}
 	g.urlLabel.SetText(snapshot.ManagementURL)
 	g.modeLabel.SetText(snapshot.ServiceMode)
-	g.stateLabel.SetText(fmt.Sprintf("v%d · %s", snapshot.AppliedStateVersion, snapshot.AppliedStateHash))
+	stateHash := strings.TrimPrefix(snapshot.AppliedStateHash, "sha256:")
+	if len(stateHash) > 12 {
+		stateHash = stateHash[:8] + "…" + stateHash[len(stateHash)-4:]
+	}
+	g.stateLabel.SetText(fmt.Sprintf("v%d · %s", snapshot.AppliedStateVersion, stateHash))
 	updatedText := snapshot.UpdatedAt
 	if parsed, parseErr := time.Parse(time.RFC3339, snapshot.UpdatedAt); parseErr == nil {
 		age := time.Since(parsed)
-		updatedText = parsed.Local().Format("2006-01-02 15:04:05")
+		updatedText = parsed.Local().Format("15:04:05")
+		if parsed.Local().YearDay() != time.Now().YearDay() {
+			updatedText = parsed.Local().Format("01-02 15:04")
+		}
 		if age > 60*time.Second {
-			updatedText += fmt.Sprintf(" (устарело %s)", age.Truncate(time.Second))
+			updatedText += " !"
 		}
 	}
 	g.updatedLabel.SetText(updatedText)
@@ -443,6 +835,11 @@ func (g *gui) applyStatus(snapshot *statusfile.Status, err error) {
 		g.logsEntry.SetText(strings.Join(snapshot.Logs, "\n"))
 	}
 	g.updateTray(trayText)
+	g.maybeRefreshNMLData(snapshot)
+	g.maybeCheckServiceState()
+	g.updateServiceToggleUI()
+	g.applyPeerDetails()
+	g.applyUpdateInfo()
 }
 
 func (g *gui) saveConnection() {
@@ -476,6 +873,341 @@ func (g *gui) saveConnection() {
 		filepath.Join(g.dataDir, "agent.json"),
 		g.cfg.DataDir, g.cfg.ConfigDir, g.statusPath,
 	))
+}
+
+func (g *gui) updateAPITokenUI() {
+	if g.apiTokenState != nil {
+		if g.apiToken != "" {
+			g.apiTokenState.SetText("API-токен: настроен (не отображается)")
+		} else {
+			g.apiTokenState.SetText("API-токен: не настроен")
+		}
+	}
+}
+
+func (g *gui) saveAPIToken() {
+	token := strings.TrimSpace(g.apiTokenEntry.Text)
+	if token == "" {
+		dialog.ShowError(errors.New("Введите API-токен (создайте его в NML UI: Безопасность → API-токены)"), g.win)
+		return
+	}
+	if err := storeAPIToken(token); err != nil {
+		dialog.ShowError(fmt.Errorf("не удалось сохранить API-токен: %w", err), g.win)
+		return
+	}
+	g.apiToken = token
+	g.apiTokenEntry.SetText("")
+	g.lastPeerFetch = time.Time{}
+	g.updateAPITokenUI()
+	dialog.ShowInformation("API-токен", "Токен сохранён. Сведения о peer'е и проверка обновлений обновятся автоматически.", g.win)
+	g.maybeRefreshNMLData(g.lastSnapshot)
+}
+
+func (g *gui) nebulaServiceUnit() string {
+	if g.cfg != nil && strings.TrimSpace(g.cfg.ServiceName) != "" {
+		return strings.TrimSpace(g.cfg.ServiceName)
+	}
+	return config.DefaultService
+}
+
+func displayServiceUnit(unit string) string {
+	if unit == "" {
+		unit = config.DefaultService
+	}
+	if strings.Contains(unit, ".") {
+		return unit
+	}
+	return unit + ".service"
+}
+
+func (g *gui) maybeCheckServiceState() {
+	if g.serviceChecking || g.serviceBusy {
+		return
+	}
+	if !g.lastServiceCheck.IsZero() && time.Since(g.lastServiceCheck) < 2*time.Second {
+		return
+	}
+	if g.cfg != nil && g.cfg.ServiceMode == "direct" {
+		g.serviceState = ""
+		g.serviceErr = ""
+		g.updateServiceToggleUI()
+		return
+	}
+	unit := g.nebulaServiceUnit()
+	g.serviceChecking = true
+	go func() {
+		state, err := detectNebulaServiceState(unit)
+		fyne.Do(func() {
+			g.serviceChecking = false
+			g.lastServiceCheck = time.Now()
+			if err != nil {
+				g.serviceState = ""
+				g.serviceErr = err.Error()
+			} else {
+				g.serviceState = state
+				g.serviceErr = ""
+			}
+			g.updateServiceToggleUI()
+		})
+	}()
+}
+
+func (g *gui) updateServiceToggleUI() {
+	if g.serviceLabel == nil || g.toggleBtn == nil {
+		return
+	}
+	if g.cfg != nil && g.cfg.ServiceMode == "direct" {
+		g.serviceLabel.SetText("direct")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.Disable()
+		return
+	}
+	if g.serviceBusy {
+		g.serviceLabel.SetText("выполняется...")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.Disable()
+		return
+	}
+	if g.serviceErr != "" {
+		g.serviceLabel.SetText("ошибка")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.Disable()
+		return
+	}
+	switch g.serviceState {
+	case "active":
+		g.serviceLabel.SetText("активна")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.Enable()
+	case "inactive", "failed":
+		if g.serviceState == "failed" {
+			g.serviceLabel.SetText("сбой")
+		} else {
+			g.serviceLabel.SetText("остановлена")
+		}
+		g.toggleBtn.SetText("")
+		g.toggleBtn.SetIcon(theme.MediaPlayIcon())
+		g.toggleBtn.Enable()
+	case "activating", "deactivating", "reloading":
+		g.serviceLabel.SetText("...")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.Disable()
+	default:
+		g.serviceLabel.SetText("—")
+		g.toggleBtn.SetText("")
+		g.toggleBtn.SetIcon(theme.MediaStopIcon())
+		g.toggleBtn.Disable()
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func (g *gui) toggleNebulaService() {
+	if g.serviceBusy || g.serviceChecking {
+		return
+	}
+	if g.cfg != nil && g.cfg.ServiceMode == "direct" {
+		return
+	}
+	unit := g.nebulaServiceUnit()
+	switch g.serviceState {
+	case "inactive", "failed":
+		g.startServiceAction("start", unit)
+	case "active":
+		dialog.NewConfirm(
+			"Остановить службу Nebula?",
+			"VPN-подключение будет остановлено через systemctl. Потребуется подтверждение прав администратора.",
+			func(ok bool) {
+				if ok {
+					g.startServiceAction("stop", unit)
+				}
+			},
+			g.win,
+		).Show()
+	}
+}
+
+func (g *gui) startServiceAction(action, unit string) {
+	g.serviceBusy = true
+	g.serviceErr = ""
+	g.serviceLabel.SetText("выполняется...")
+	g.toggleBtn.Disable()
+	go func() {
+		actionErr := controlNebulaService(unit, action)
+		state, stateErr := detectNebulaServiceState(unit)
+		fyne.Do(func() {
+			g.serviceBusy = false
+			g.lastServiceCheck = time.Now()
+			if stateErr == nil {
+				g.serviceState = state
+				g.serviceErr = ""
+			} else {
+				g.serviceState = ""
+				g.serviceErr = stateErr.Error()
+			}
+			g.updateServiceToggleUI()
+			if actionErr != nil {
+				verb := "запустить"
+				if action == "stop" {
+					verb = "остановить"
+				}
+				dialog.ShowError(fmt.Errorf("не удалось %s службу %s: %w", verb, displayServiceUnit(unit), actionErr), g.win)
+				return
+			}
+			if action == "stop" {
+				dialog.ShowInformation("Nebula", "Служба Nebula остановлена.", g.win)
+			} else {
+				dialog.ShowInformation("Nebula", "Служба Nebula запущена.", g.win)
+			}
+		})
+	}()
+}
+
+func (g *gui) maybeRefreshNMLData(snapshot *statusfile.Status) {
+	if snapshot == nil || g.apiToken == "" || snapshot.PeerID == 0 || snapshot.NetworkID == 0 || snapshot.ManagementURL == "" {
+		return
+	}
+	if g.peerFetching || (!g.lastPeerFetch.IsZero() && time.Since(g.lastPeerFetch) < 5*time.Second) {
+		return
+	}
+	g.peerFetching = true
+	baseURL := snapshot.ManagementURL
+	token := g.apiToken
+	networkID := snapshot.NetworkID
+	peerID := snapshot.PeerID
+	go func() {
+		details, detailsErr := fetchPeerNMLDetails(baseURL, token, networkID, peerID)
+		updates, updatesErr := fetchNMLUpdates(baseURL, token, networkID, peerID)
+		fyne.Do(func() {
+			g.peerFetching = false
+			g.lastPeerFetch = time.Now()
+			if detailsErr == nil {
+				g.nmlDetails = &details
+			}
+			if updatesErr == nil {
+				g.nmlUpdates = &updates
+				g.nmlUpdateErr = nil
+			} else {
+				g.nmlUpdateErr = updatesErr
+			}
+			g.applyPeerDetails()
+			g.applyUpdateInfo()
+		})
+	}()
+}
+
+func presenceShort(value string) string {
+	switch value {
+	case "active":
+		return "активен"
+	case "idle":
+		return "простой"
+	case "offline":
+		return "офлайн"
+	case "re-enroll":
+		return "нужен enroll"
+	case "unknown":
+		return "неизвестно"
+	case "":
+		return "—"
+	default:
+		return value
+	}
+}
+
+func formatAPIDate(value string) string {
+	if value == "" {
+		return "—"
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		if len(value) >= 10 {
+			return value[:10]
+		}
+		return value
+	}
+	return parsed.Local().Format("2006-01-02")
+}
+
+func (g *gui) applyPeerDetails() {
+	if g.presenceLabel == nil {
+		return
+	}
+	if g.nmlDetails == nil {
+		if g.apiToken == "" {
+			g.presenceLabel.SetText("нужен токен")
+		} else {
+			g.presenceLabel.SetText("проверка...")
+		}
+		g.lastSeenLabel.SetText("—")
+		g.certLabel.SetText("—")
+		g.renewLabel.SetText("—")
+		return
+	}
+	g.presenceLabel.SetText(presenceShort(g.nmlDetails.Presence))
+	g.lastSeenLabel.SetText(formatAPITime(g.nmlDetails.LastSeen))
+	g.certLabel.SetText(formatAPIDate(g.nmlDetails.ValidUntil))
+	g.renewLabel.SetText(formatAPIDate(g.nmlDetails.CertRenewAt))
+}
+
+func (g *gui) applyUpdateInfo() {
+	if g.updateLabel == nil {
+		return
+	}
+	agentVersion := version
+	if g.lastSnapshot != nil && g.lastSnapshot.AgentVersion != "" {
+		agentVersion = g.lastSnapshot.AgentVersion
+	}
+	if g.apiToken == "" {
+		g.updateLabel.SetText("нужен токен")
+		g.updateLabel.Importance = widget.WarningImportance
+		g.updateLabel.Refresh()
+		g.updateDetail.SetText("API-токен: вкладка «Подключение»")
+		return
+	}
+	if g.nmlUpdateErr != nil {
+		g.updateLabel.SetText("ошибка")
+		g.updateLabel.Importance = widget.WarningImportance
+		g.updateLabel.Refresh()
+		g.updateDetail.SetText(fmt.Sprintf("GUI %s · агент %s", version, agentVersion))
+		return
+	}
+	if g.nmlUpdates == nil {
+		g.updateLabel.SetText("проверка...")
+		g.updateLabel.Importance = widget.MediumImportance
+		g.updateLabel.Refresh()
+		g.updateDetail.SetText(fmt.Sprintf("GUI %s · агент %s", version, agentVersion))
+		return
+	}
+	info := g.nmlUpdates
+	available := info.AgentUpdateAvailable || info.PeerStatus == "outdated"
+	if info.AgentInstalled != "" && compareVersions(info.AgentInstalled, agentVersion) > 0 {
+		available = true
+	}
+	details := []string{fmt.Sprintf("GUI %s", version), fmt.Sprintf("агент %s", agentVersion)}
+	if info.AgentInstalled != "" {
+		details = append(details, fmt.Sprintf("пакет %s", info.AgentInstalled))
+	}
+	if available {
+		g.updateLabel.SetText("доступно")
+		g.updateLabel.Importance = widget.WarningImportance
+		details = append(details, "install-gui.sh --update")
+	} else {
+		g.updateLabel.SetText("актуально")
+		g.updateLabel.Importance = widget.SuccessImportance
+	}
+	g.updateLabel.Refresh()
+	g.updateDetail.SetText(strings.Join(details, " · "))
 }
 
 func (g *gui) startEnroll() {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"nebula-meshlight/agent/internal/platform"
 	"nebula-meshlight/agent/internal/statusfile"
 )
 
@@ -54,7 +55,16 @@ func (a *Agent) buildStatus(status, lastError string) Status {
 		snapshot.ManagementURL = sanitizeManagementURL(a.Cfg.ManagementURL)
 		snapshot.ServiceMode = a.Cfg.ServiceMode
 	}
+	info := a.Platform
+	if info.OS == "" {
+		info = platform.Current()
+	}
+	snapshot.OS = info.OS
+	snapshot.Arch = info.Arch
+	snapshot.OSVersion = info.OSVersion
+	snapshot.KernelVersion = info.KernelVersion
 	if a.lastState != nil {
+		snapshot.PeerID = a.lastState.Peer.ID
 		snapshot.PeerName = a.lastState.Peer.Name
 		snapshot.OverlayIP = a.lastState.Peer.IP
 		snapshot.NetworkID = a.lastState.Peer.NetworkID

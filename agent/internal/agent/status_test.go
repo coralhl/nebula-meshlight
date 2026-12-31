@@ -54,11 +54,14 @@ func TestStepWritesSafeStatusFile(t *testing.T) {
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		t.Fatalf("decode status: %v", err)
 	}
-	if snapshot.Status != "ok" || snapshot.PeerName != "laptop-1" || snapshot.OverlayIP != "10.50.0.2" {
+	if snapshot.Status != "ok" || snapshot.PeerID != 7 || snapshot.PeerName != "laptop-1" || snapshot.OverlayIP != "10.50.0.2" {
 		t.Fatalf("unexpected status: %+v", snapshot)
 	}
 	if snapshot.ManagementURL != "http://example.test:8300" {
 		t.Fatalf("management URL was not sanitized: %q", snapshot.ManagementURL)
+	}
+	if snapshot.OS != "linux" || snapshot.Arch != "amd64" || snapshot.OSVersion != "Arch Linux" || snapshot.KernelVersion != "7.3.9-arch1-1" {
+		t.Fatalf("unexpected platform status: %+v", snapshot)
 	}
 	if snapshot.AppliedStateVersion != 3 || snapshot.AgentVersion != "test" {
 		t.Fatalf("unexpected state version: %+v", snapshot)

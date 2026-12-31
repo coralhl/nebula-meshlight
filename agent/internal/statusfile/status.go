@@ -12,11 +12,16 @@ type Status struct {
 	UpdatedAt           string   `json:"updated_at"`
 	AgentVersion        string   `json:"agent_version"`
 	Hostname            string   `json:"hostname"`
+	PeerID              int      `json:"peer_id,omitempty"`
 	PeerName            string   `json:"peer_name,omitempty"`
 	OverlayIP           string   `json:"overlay_ip,omitempty"`
 	NetworkID           int      `json:"network_id,omitempty"`
 	ManagementURL       string   `json:"management_url"`
 	ServiceMode         string   `json:"service_mode"`
+	OS                  string   `json:"os,omitempty"`
+	Arch                string   `json:"arch,omitempty"`
+	OSVersion           string   `json:"os_version,omitempty"`
+	KernelVersion       string   `json:"kernel_version,omitempty"`
 	Status              string   `json:"status"`
 	LastError           string   `json:"last_error,omitempty"`
 	AppliedStateVersion int      `json:"applied_state_version"`
