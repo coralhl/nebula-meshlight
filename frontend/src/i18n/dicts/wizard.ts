@@ -192,6 +192,12 @@ const dict: Record<string, string> = {
   "Проверяем доступные файлы релизов на сервере...": "Checking release files on the server...",
   "Варианты ARM64 и Windows показываются только при наличии файлов релиза на сервере.": "ARM64 and Windows options appear only when their release files exist on the server.",
   "После запуска агент сам подтянет конфигурацию и сертификат; статус виден в разделе": "After startup the agent fetches configuration and certificate automatically; status is shown in",
+  "Платформа": "Platform",
+  "Ключ установки": "Setup key",
+  "Hostname": "Hostname",
+  "ARM64 и Windows — только если их файлы есть на сервере.": "ARM64 and Windows only when their release files exist on the server.",
+  "Пусто — без лимита": "Empty — unlimited",
+  "Пусто — 24 часа": "Empty — 24 hours",
 }
 
 export default dict
