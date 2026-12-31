@@ -1,5 +1,8 @@
 """Policy CRUD logic."""
 
+from dataclasses import dataclass
+from typing import Literal
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +13,7 @@ from app.crud.common import (
     get_scoped_or_404,
 )
 from app.errors import ApiError
+from app.schemas import policy as policy_schemas
 from app.schemas.policy import normalize_ports
 
 
@@ -310,3 +314,409 @@ def delete_policy(db: Session, network_id: int, policy_id: int) -> None:
     bump_state_version(network)
     db.delete(policy)
     db.commit()
+
+
+_TargetType = Literal["peer", "resource"]
+_PairKey = tuple[int, _TargetType, int]
+_Grant = tuple[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class _PolicyRuleSpec:
+    enabled: bool
+    source_group_id: int | None
+    destination_type: str
+    dest_group_id: int | None
+    resource_id: int | None
+    resource_group_id: int | None
+    proto: str
+    ports: tuple[str, ...]
+
+
+def _spec_from_model(policy: models.Policy) -> _PolicyRuleSpec:
+    return _PolicyRuleSpec(
+        enabled=bool(policy.enabled),
+        source_group_id=policy.source_group_id,
+        destination_type=policy.destination_type,
+        dest_group_id=policy.dest_group_id,
+        resource_id=policy.resource_id,
+        resource_group_id=policy.resource_group_id,
+        proto=policy.proto,
+        ports=tuple(policy.ports or ()),
+    )
+
+
+def _spec_from_create(payload: policy_schemas.PolicyCreate) -> _PolicyRuleSpec:
+    return _PolicyRuleSpec(
+        enabled=payload.enabled,
+        source_group_id=payload.source_group_id,
+        destination_type=payload.destination_type,
+        dest_group_id=payload.dest_group_id,
+        resource_id=payload.resource_id,
+        resource_group_id=payload.resource_group_id,
+        proto=payload.proto,
+        ports=tuple(payload.ports),
+    )
+
+
+def _collect_policy_grants(
+    specs: list[_PolicyRuleSpec],
+    active_peers: list[models.Node],
+    enabled_resources: list[models.Resource],
+    peer_group_ids: dict[int, set[int]],
+    resource_group_members: dict[int, list[int]],
+) -> dict[_PairKey, set[_Grant]]:
+    grants: dict[_PairKey, set[_Grant]] = {}
+    for spec in specs:
+        if not spec.enabled:
+            continue
+        sources = [
+            peer
+            for peer in active_peers
+            if spec.source_group_id is None
+            or spec.source_group_id in peer_group_ids[peer.id]
+        ]
+        if not sources:
+            continue
+
+        grant = (spec.proto, spec.ports)
+        if spec.destination_type == "peer_group":
+            destinations = [
+                peer
+                for peer in active_peers
+                if spec.dest_group_id is None
+                or spec.dest_group_id in peer_group_ids[peer.id]
+            ]
+            for source in sources:
+                for dest in destinations:
+                    if source.id == dest.id:
+                        continue
+                    key: _PairKey = (source.id, "peer", dest.id)
+                    grants.setdefault(key, set()).add(grant)
+            continue
+
+        if spec.destination_type == "resource":
+            targets = [
+                resource
+                for resource in enabled_resources
+                if resource.id == spec.resource_id
+            ]
+        else:
+            member_ids = set(
+                resource_group_members.get(spec.resource_group_id, [])
+            )
+            targets = [
+                resource
+                for resource in enabled_resources
+                if resource.id in member_ids
+            ]
+        for source in sources:
+            for resource in targets:
+                if source.id == resource.via_peer_id:
+                    continue
+                key = (source.id, "resource", resource.id)
+                grants.setdefault(key, set()).add(grant)
+    return grants
+
+
+def _summarize_grants(grants: set[_Grant]) -> tuple[str, list[str]]:
+    if len(grants) == 1:
+        proto, ports = next(iter(grants))
+        return proto, list(ports)
+    return "any", []
+
+
+def _build_preview_links(
+    pair_keys: set[_PairKey],
+    grants: dict[_PairKey, set[_Grant]],
+    peers_by_id: dict[int, models.Node],
+    resources_by_id: dict[int, models.Resource],
+) -> list[policy_schemas.PolicyPreviewLinkOut]:
+    links: list[policy_schemas.PolicyPreviewLinkOut] = []
+    for source_id, target_type, target_id in pair_keys:
+        source = peers_by_id.get(source_id)
+        if source is None:
+            continue
+        via_peer_id: int | None = None
+        if target_type == "peer":
+            target_peer = peers_by_id.get(target_id)
+            if target_peer is None:
+                continue
+            target_name = target_peer.name
+        else:
+            resource = resources_by_id.get(target_id)
+            if resource is None:
+                continue
+            target_name = resource.name
+            via_peer_id = resource.via_peer_id
+        proto, ports = _summarize_grants(grants[(source_id, target_type, target_id)])
+        links.append(
+            policy_schemas.PolicyPreviewLinkOut(
+                source_peer_id=source.id,
+                source_peer_name=source.name,
+                target_type=target_type,
+                target_id=target_id,
+                target_name=target_name,
+                via_peer_id=via_peer_id,
+                proto=proto,
+                ports=ports,
+            )
+        )
+    links.sort(
+        key=lambda item: (
+            item.source_peer_name,
+            item.target_name,
+            item.target_type,
+            item.target_id,
+            item.source_peer_id,
+        )
+    )
+    return links
+
+
+def _label_for_id(
+    value: int | None,
+    names: dict[int, str],
+) -> str:
+    if value is None:
+        return "any"
+    return names.get(value, f"#{value}")
+
+
+def preview_policy_impact(
+    db: Session,
+    network_id: int,
+    payload: policy_schemas.PolicyPreviewRequest,
+) -> policy_schemas.PolicyPreviewOut:
+    """Simulate create/update/delete without mutating ORM objects or committing."""
+    get_network_or_404(db, network_id)
+    policies = (
+        db.query(models.Policy)
+        .filter(models.Policy.network_id == network_id)
+        .order_by(models.Policy.id)
+        .all()
+    )
+    current_specs = [_spec_from_model(policy) for policy in policies]
+
+    target_source_group_id: int | None
+    target_dest_type: str
+    target_dest_group_id: int | None
+    target_resource_id: int | None
+    target_resource_group_id: int | None
+
+    if payload.mode == "create":
+        candidate = payload.policy
+        assert candidate is not None
+        _check_name(db, network_id, candidate.name)
+        _validate_group_ref(
+            db, network_id, candidate.source_group_id, "source_group_id"
+        )
+        _validate_destination(
+            db,
+            network_id,
+            candidate.destination_type,
+            candidate.dest_group_id,
+            candidate.resource_id,
+            candidate.resource_group_id,
+        )
+        after_specs = current_specs + [_spec_from_create(candidate)]
+        target_source_group_id = candidate.source_group_id
+        target_dest_type = candidate.destination_type
+        target_dest_group_id = candidate.dest_group_id
+        target_resource_id = candidate.resource_id
+        target_resource_group_id = candidate.resource_group_id
+    elif payload.mode == "update":
+        assert payload.policy_id is not None and payload.policy is not None
+        _get_policy(db, network_id, payload.policy_id)
+        candidate = payload.policy
+        _check_name(
+            db, network_id, candidate.name, exclude_id=payload.policy_id
+        )
+        _validate_group_ref(
+            db, network_id, candidate.source_group_id, "source_group_id"
+        )
+        _validate_destination(
+            db,
+            network_id,
+            candidate.destination_type,
+            candidate.dest_group_id,
+            candidate.resource_id,
+            candidate.resource_group_id,
+        )
+        after_specs = [
+            _spec_from_model(policy)
+            for policy in policies
+            if policy.id != payload.policy_id
+        ] + [_spec_from_create(candidate)]
+        target_source_group_id = candidate.source_group_id
+        target_dest_type = candidate.destination_type
+        target_dest_group_id = candidate.dest_group_id
+        target_resource_id = candidate.resource_id
+        target_resource_group_id = candidate.resource_group_id
+    else:
+        assert payload.policy_id is not None
+        existing_target = _get_policy(db, network_id, payload.policy_id)
+        after_specs = [
+            _spec_from_model(policy)
+            for policy in policies
+            if policy.id != payload.policy_id
+        ]
+        target_source_group_id = existing_target.source_group_id
+        target_dest_type = existing_target.destination_type
+        target_dest_group_id = existing_target.dest_group_id
+        target_resource_id = existing_target.resource_id
+        target_resource_group_id = existing_target.resource_group_id
+
+    all_peers = (
+        db.query(models.Node)
+        .filter(models.Node.network_id == network_id)
+        .order_by(models.Node.id)
+        .all()
+    )
+    active_peers = [peer for peer in all_peers if peer.status == "active"]
+    peers_by_id = {peer.id: peer for peer in all_peers}
+    peer_group_ids = {
+        peer.id: set(peer.group_ids) for peer in active_peers
+    }
+
+    groups = (
+        db.query(models.Group)
+        .filter(models.Group.network_id == network_id)
+        .all()
+    )
+    group_names = {group.id: group.name for group in groups}
+    resource_groups = (
+        db.query(models.ResourceGroup)
+        .filter(models.ResourceGroup.network_id == network_id)
+        .all()
+    )
+    resource_group_names = {
+        group.id: group.name for group in resource_groups
+    }
+
+    all_resources = (
+        db.query(models.Resource)
+        .filter(models.Resource.network_id == network_id)
+        .order_by(models.Resource.id)
+        .all()
+    )
+    enabled_resources = [
+        resource for resource in all_resources if resource.enabled
+    ]
+    resources_by_id = {resource.id: resource for resource in all_resources}
+
+    resource_group_members: dict[int, list[int]] = {}
+    member_rows = (
+        db.query(
+            models.ResourceGroupMember.resource_group_id,
+            models.ResourceGroupMember.resource_id,
+        )
+        .join(
+            models.ResourceGroup,
+            models.ResourceGroup.id
+            == models.ResourceGroupMember.resource_group_id,
+        )
+        .filter(models.ResourceGroup.network_id == network_id)
+        .all()
+    )
+    for group_id, resource_id in member_rows:
+        resource_group_members.setdefault(group_id, []).append(resource_id)
+
+    current_grants = _collect_policy_grants(
+        current_specs,
+        active_peers,
+        enabled_resources,
+        peer_group_ids,
+        resource_group_members,
+    )
+    after_grants = _collect_policy_grants(
+        after_specs,
+        active_peers,
+        enabled_resources,
+        peer_group_ids,
+        resource_group_members,
+    )
+    current_pairs = set(current_grants)
+    after_pairs = set(after_grants)
+
+    added_links = _build_preview_links(
+        after_pairs - current_pairs,
+        after_grants,
+        peers_by_id,
+        resources_by_id,
+    )
+    removed_links = _build_preview_links(
+        current_pairs - after_pairs,
+        current_grants,
+        peers_by_id,
+        resources_by_id,
+    )
+
+    affected_ids: set[int] = set()
+    for link in added_links + removed_links:
+        affected_ids.add(link.source_peer_id)
+        if link.target_type == "peer":
+            affected_ids.add(link.target_id)
+        if link.via_peer_id is not None:
+            affected_ids.add(link.via_peer_id)
+    affected_peers = sorted(
+        (
+            peers_by_id[peer_id]
+            for peer_id in affected_ids
+            if peer_id in peers_by_id
+        ),
+        key=lambda peer: (peer.name, peer.id),
+    )
+
+    if target_dest_type == "resource":
+        target_resources = [
+            resource
+            for resource in all_resources
+            if resource.id == target_resource_id
+        ]
+    elif target_dest_type == "resource_group":
+        member_ids = set(
+            resource_group_members.get(target_resource_group_id, [])
+        )
+        target_resources = [
+            resource
+            for resource in all_resources
+            if resource.id in member_ids
+        ]
+    else:
+        target_resources = []
+    target_resources.sort(key=lambda resource: (resource.name, resource.id))
+
+    if target_dest_type == "peer_group":
+        destination_label = _label_for_id(target_dest_group_id, group_names)
+    elif target_dest_type == "resource":
+        destination_label = (
+            resources_by_id[target_resource_id].name
+            if target_resource_id in resources_by_id
+            else f"#{target_resource_id}"
+        )
+    else:
+        destination_label = _label_for_id(
+            target_resource_group_id, resource_group_names
+        )
+
+    return policy_schemas.PolicyPreviewOut(
+        mode=payload.mode,
+        source_label=_label_for_id(target_source_group_id, group_names),
+        destination_label=destination_label,
+        affected_peers=[
+            policy_schemas.PolicyPreviewPeerOut(
+                id=peer.id, name=peer.name, ip=peer.ip
+            )
+            for peer in affected_peers
+        ],
+        resources=[
+            policy_schemas.PolicyPreviewResourceOut(
+                id=resource.id, name=resource.name, value=resource.value
+            )
+            for resource in target_resources
+        ],
+        added_links=added_links,
+        removed_links=removed_links,
+        total_links_after=len(after_pairs),
+    )

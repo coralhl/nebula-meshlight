@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { useI18n } from '../i18n'
+import { useI18n, type TFunction } from '../i18n'
 import { api } from '../api'
-import type { AgentRollout, BinaryUpdateInfo, Group } from '../types'
+import type { AgentRollout, BinaryUpdateInfo, Group, RolloutPreview } from '../types'
 import type { LayoutContext } from '../layout'
 import { StepUpCancelled, useStepUp } from '../stepup'
-import { ErrorBox, Loading, formatDate, useAsync } from '../components/ui'
+import { ErrorBox, Loading, Modal, formatDate, useAsync } from '../components/ui'
 
 function rolloutStatusLabel(
   status: AgentRollout['status'],
@@ -175,10 +175,27 @@ export default function UpdatesPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [tab, setTab] = useState<'rollout' | 'binaries' | 'manual'>('rollout')
   const [releaseId, setReleaseId] = useState('')
-  const [scopeNetworkId, setScopeNetworkId] = useState('')
+  const [scopeNetworkId, setScopeNetworkIdState] = useState(
+    network?.id ? String(network.id) : '',
+  )
+  const scopeManualRef = useRef(false)
+  const setScopeNetworkId = (value: string) => {
+    scopeManualRef.current = true
+    setScopeNetworkIdState(value)
+  }
+  useEffect(() => {
+    if (!scopeManualRef.current && network?.id) {
+      setScopeNetworkIdState(String(network.id))
+    }
+  }, [network?.id])
   const [groupId, setGroupId] = useState('')
   const [canaryPercent, setCanaryPercent] = useState('10')
   const [groups, setGroups] = useState<Group[]>([])
+  const [preview, setPreview] = useState<RolloutPreview | null>(null)
+  const [previewError, setPreviewError] = useState<unknown>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [confirmPreview, setConfirmPreview] = useState<RolloutPreview | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   useEffect(() => {
     setGroupId('')
@@ -214,6 +231,60 @@ export default function UpdatesPage() {
   const historyRollouts = rollouts
     .filter((r) => r.status === 'completed' || r.status === 'rolled_back')
     .slice(0, 8)
+
+  function rolloutRequestBody() {
+    return {
+      release_id: Number(selectedReleaseId),
+      network_id: scopeNetworkId ? Number(scopeNetworkId) : null,
+      group_id: groupId ? Number(groupId) : null,
+      canary_percent: Number(canaryPercent),
+    }
+  }
+
+  const canaryValue = Number(canaryPercent)
+  const canaryValid =
+    canaryPercent.trim() !== '' &&
+    Number.isInteger(canaryValue) &&
+    canaryValue >= 1 &&
+    canaryValue <= 100
+
+  useEffect(() => {
+    if (!data || activeRollout || !selectedReleaseId || !canaryValid) {
+      setPreview(null)
+      setPreviewError(null)
+      setPreviewLoading(false)
+      return
+    }
+    let cancelled = false
+    setPreviewLoading(true)
+    const timer = window.setTimeout(() => {
+      api
+        .previewRollout({
+          release_id: Number(selectedReleaseId),
+          network_id: scopeNetworkId ? Number(scopeNetworkId) : null,
+          group_id: groupId ? Number(groupId) : null,
+          canary_percent: Number(canaryPercent),
+        })
+        .then((result) => {
+          if (cancelled) return
+          setPreview(result)
+          setPreviewError(null)
+        })
+        .catch((err) => {
+          if (cancelled) return
+          setPreview(null)
+          setPreviewError(err)
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false)
+        })
+    }, 250)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, activeRollout, selectedReleaseId, scopeNetworkId, groupId, canaryPercent])
 
   function rolloutScopeLabel(rollout: AgentRollout): string {
     const parts = [
@@ -281,31 +352,34 @@ export default function UpdatesPage() {
   async function handleStartRollout(e: FormEvent) {
     e.preventDefault()
     if (!selectedReleaseId) return
-    const canary = Number(canaryPercent)
-    if (!Number.isInteger(canary) || canary < 1 || canary > 100) {
+    if (!canaryValid) {
       setActionError(t('Canary должен быть целым числом от 1 до 100'))
       return
     }
-    if (
-      canary < 100 &&
-      !window.confirm(t('Запустить rollout с canary {percent}%?', { percent: canary }))
-    ) {
-      return
+    setActionError(null)
+    setNotice(null)
+    setBusy('preview-confirm')
+    try {
+      const fresh = await api.previewRollout(rolloutRequestBody())
+      setConfirmPreview(fresh)
+      setConfirmOpen(true)
+    } catch (err) {
+      setActionError(err)
+    } finally {
+      setBusy(null)
     }
+  }
+
+  async function confirmStartRollout() {
+    if (!confirmPreview) return
     setActionError(null)
     setNotice(null)
     setBusy('start')
     try {
       const stepUpToken = await requestStepUp()
-      await api.createRollout(
-        {
-          release_id: Number(selectedReleaseId),
-          network_id: scopeNetworkId ? Number(scopeNetworkId) : null,
-          group_id: groupId ? Number(groupId) : null,
-          canary_percent: canary,
-        },
-        stepUpToken,
-      )
+      await api.createRollout(rolloutRequestBody(), stepUpToken)
+      setConfirmOpen(false)
+      setConfirmPreview(null)
       await reload()
       setNotice(t('Rollout запущен'))
     } catch (err) {
@@ -554,10 +628,16 @@ export default function UpdatesPage() {
                   </label>
                 </div>
                 <div className="form-actions">
-                  <button className="btn btn-primary" type="submit" disabled={busy !== null}>
-                    {busy === 'start' ? t('Запуск...') : t('Запустить rollout')}
+                  <button className="btn btn-primary" type="submit" disabled={busy !== null || !canaryValid}>
+                    {busy === 'preview-confirm' ? t('Проверка целей...') : t('Проверить и запустить rollout')}
                   </button>
                 </div>
+                <RolloutPreviewPanel
+                  preview={preview}
+                  loading={previewLoading}
+                  error={previewError}
+                  t={t}
+                />
               </form>
             )}
 
@@ -718,6 +798,67 @@ export default function UpdatesPage() {
         </>
       ) : null}
 
+      {confirmOpen && confirmPreview ? (
+        <Modal
+          title={t('Подтверждение запуска rollout')}
+          onClose={() => {
+            if (busy !== 'start') {
+              setConfirmOpen(false)
+              setConfirmPreview(null)
+            }
+          }}
+          wide
+        >
+          <div className="form-stack">
+            <p className="muted" style={{ margin: 0 }}>
+              {t(
+                'Релиз {version}, область: {scope}. Обновление затронет {count} peer\'ов (canary {percent}%).',
+                {
+                  version: confirmPreview.release_version,
+                  scope:
+                    [
+                      confirmPreview.network_name ??
+                        (confirmPreview.network_id !== null ? `#${confirmPreview.network_id}` : null),
+                      confirmPreview.group_name ??
+                        (confirmPreview.group_id !== null ? `#${confirmPreview.group_id}` : null),
+                    ]
+                      .filter(Boolean)
+                      .join(' / ') || t('Все сети'),
+                  count: confirmPreview.canary_count,
+                  percent: confirmPreview.canary_percent,
+                },
+              )}
+            </p>
+            <RolloutPreviewPanel preview={confirmPreview} loading={false} error={null} t={t} />
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy === 'start'}
+                onClick={() => {
+                  setConfirmOpen(false)
+                  setConfirmPreview(null)
+                }}
+              >
+                {t('Отмена')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={
+                  busy !== null ||
+                  confirmPreview.canary_count === 0 ||
+                  confirmPreview.active_rollout_id !== null
+                }
+                onClick={() => void confirmStartRollout()}
+              >
+                {busy === 'start' ? t('Запуск...') : t('Подтвердить и запустить')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
       {tab === 'binaries' ? (
         updates ? (
           <>
@@ -798,6 +939,112 @@ export default function UpdatesPage() {
           </div>
         </>
       ) : null}
+    </div>
+  )
+}
+
+function RolloutPreviewPanel({
+  preview,
+  loading,
+  error,
+  t,
+}: {
+  preview: RolloutPreview | null
+  loading: boolean
+  error: unknown
+  t: TFunction
+}) {
+  return (
+    <div className="rollout-preview form-stack">
+      <div className="modal-toolbar" style={{ marginBottom: 0 }}>
+        <strong>{t('Цели обновления')}</strong>
+        {loading ? <span className="muted small">{t('Обновляем список...')}</span> : null}
+      </div>
+      <ErrorBox error={error} />
+      {!preview ? (
+        loading ? <Loading text={t('Проверяем цели rollout...')} /> : null
+      ) : (
+        <>
+          <div className="rollout-preview-stats">
+            <div className="rollout-preview-stat">
+              <strong>{preview.candidate_count}</strong>
+              <span className="muted small">{t('кандидатов в области')}</span>
+            </div>
+            <div className="rollout-preview-stat">
+              <strong>{preview.canary_count}</strong>
+              <span className="muted small">
+                {t('в первую волну ({percent}%)', { percent: preview.canary_percent })}
+              </span>
+            </div>
+            <div className="rollout-preview-stat">
+              <strong>{preview.unsupported_count}</strong>
+              <span className="muted small">{t('без артефакта для ОС/арх.')}</span>
+            </div>
+          </div>
+          {preview.previous_release_version ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('Предыдущий релиз для отката: {version}', { version: preview.previous_release_version })}
+            </p>
+          ) : (
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('Предыдущий релиз не найден: откат этой области будет недоступен.')}
+            </p>
+          )}
+          {preview.active_rollout_id !== null ? (
+            <div className="warn-box small">
+              {t('Уже есть активный rollout (#{id}). Запуск нового будет отклонён.', {
+                id: preview.active_rollout_id,
+              })}
+            </div>
+          ) : null}
+          {preview.candidate_count === 0 ? (
+            <div className="warn-box small">
+              {t('Нет активных peer\'ов с поддерживаемой ОС/архитектурой в выбранной области.')}
+            </div>
+          ) : null}
+          {preview.candidates.length > 0 ? (
+            <div className="table-wrap rollout-preview-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Peer</th>
+                    <th>{t('Сеть')}</th>
+                    <th>{t('ОС/архитектура')}</th>
+                    <th>{t('Версия агента')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.candidates.map((candidate) => (
+                    <tr key={`${candidate.network_id}-${candidate.peer_id}`}>
+                      <td>{candidate.peer_name}</td>
+                      <td className="small">{candidate.network_name ?? `#${candidate.network_id}`}</td>
+                      <td className="mono small">
+                        {candidate.os ? `${candidate.os}/${candidate.arch ?? '?'}` : '—'}
+                      </td>
+                      <td className="mono small">
+                        {candidate.agent_version || '—'}
+                        {candidate.already_on_release ? (
+                          <>
+                            {' '}
+                            <span className="badge badge-ok">{t('уже на релизе')}</span>
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {preview.canary_count < preview.candidate_count ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('Точный состав первой волны выбирается при запуске из {total} кандидатов.', {
+                total: preview.candidate_count,
+              })}
+            </p>
+          ) : null}
+        </>
+      )}
     </div>
   )
 }

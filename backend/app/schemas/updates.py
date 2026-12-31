@@ -92,3 +92,31 @@ class RolloutCreate(SchemaModel):
     group_id: int | None = Field(default=None, ge=1)
     canary_percent: int = Field(default=10, ge=1, le=100)
     previous_release_id: int | None = Field(default=None, ge=1)
+
+
+class RolloutPreviewCandidateOut(BaseModel):
+    peer_id: int
+    peer_name: str
+    network_id: int
+    network_name: str | None = None
+    os: str | None = None
+    arch: str | None = None
+    agent_version: str | None = None
+    already_on_release: bool
+
+
+class RolloutPreviewOut(BaseModel):
+    release_id: int
+    release_version: str
+    network_id: int | None = None
+    network_name: str | None = None
+    group_id: int | None = None
+    group_name: str | None = None
+    canary_percent: int = Field(ge=1, le=100)
+    candidate_count: int = Field(ge=0)
+    canary_count: int = Field(ge=0)
+    unsupported_count: int = Field(ge=0)
+    previous_release_id: int | None = None
+    previous_release_version: str | None = None
+    active_rollout_id: int | None = None
+    candidates: list[RolloutPreviewCandidateOut] = Field(default_factory=list)

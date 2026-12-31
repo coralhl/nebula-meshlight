@@ -3,6 +3,7 @@ import type {
   AgentReleaseScanResult,
   AgentRollout,
   ApiToken,
+  RolloutPreview,
   ApiTokenSecret,
   AuditEvent,
   BackupImportResponse,
@@ -20,6 +21,8 @@ import type {
   PeerConfig,
   PeerLogs,
   Policy,
+  PolicyPreview,
+  PolicyPreviewRequest,
   Resource,
   ResourceGroup,
   Route,
@@ -169,6 +172,48 @@ async function verifyTwoFactor(
   })
 }
 
+const ALL_PAGES_MAX_ITEMS = 200_000
+
+export async function fetchAllPages<T>(
+  fetchPage: (limit: number, offset: number) => Promise<Page<T>>,
+  pageSize = 200,
+): Promise<Page<T>> {
+  const first = await fetchPage(pageSize, 0)
+  const items = [...first.items]
+  let offset = first.items.length
+  while (offset < first.total && items.length < ALL_PAGES_MAX_ITEMS) {
+    const page = await fetchPage(pageSize, offset)
+    if (page.items.length === 0) break
+    items.push(...page.items)
+    offset += page.items.length
+  }
+  return {
+    items,
+    total: Math.max(first.total, items.length),
+    limit: items.length,
+    offset: 0,
+  }
+}
+
+export interface AuditListParams {
+  networkId?: number | null
+  action?: string
+  objectType?: string
+  username?: string
+  q?: string
+  changesOnly?: boolean
+  dateFrom?: string
+  dateTo?: string
+  limit?: number
+  offset?: number
+}
+
+export interface AuditFilterOptions {
+  actions: string[]
+  object_types: string[]
+  usernames: string[]
+}
+
 export const api = {
   login,
   verifyTwoFactor,
@@ -193,15 +238,19 @@ export const api = {
   exportBackup,
   importBackup,
 
-  listCas: (limit = 200, offset = 0) =>
-    request<Page<CA>>(`/v1/cas?limit=${limit}&offset=${offset}`),
+  listCas: () =>
+    fetchAllPages<CA>((limit, offset) =>
+      request<Page<CA>>(`/v1/cas?limit=${limit}&offset=${offset}`),
+    ),
   createCa: (data: { name: string; valid_days?: number }) =>
     request<CA>('/v1/cas', { method: 'POST', body: data }),
   deleteCa: (id: number, stepUpToken?: string) =>
     request<void>(`/v1/cas/${id}`, { method: 'DELETE', stepUpToken }),
 
-  listNetworks: (limit = 200, offset = 0) =>
-    request<Page<Network>>(`/v1/networks?limit=${limit}&offset=${offset}`),
+  listNetworks: () =>
+    fetchAllPages<Network>((limit, offset) =>
+      request<Page<Network>>(`/v1/networks?limit=${limit}&offset=${offset}`),
+    ),
   createNetwork: (data: { name: string; cidr: string; ca_id: number; dns_domain?: string | null }) =>
     request<Network>('/v1/networks', { method: 'POST', body: data }),
   updateNetwork: (id: number, data: { name?: string; dns_domain?: string | null }) =>
@@ -211,7 +260,9 @@ export const api = {
   networkStatus: (id: number) => request<NetworkStatus>(`/v1/networks/${id}/status`),
 
   listGroups: (networkId: number) =>
-    request<Page<Group>>(`/v1/networks/${networkId}/groups?limit=200`),
+    fetchAllPages<Group>((limit, offset) =>
+      request<Page<Group>>(`/v1/networks/${networkId}/groups?limit=${limit}&offset=${offset}`),
+    ),
   createGroup: (networkId: number, data: { name: string; description?: string | null }) =>
     request<Group>(`/v1/networks/${networkId}/groups`, { method: 'POST', body: data }),
   updateGroup: (
@@ -227,7 +278,11 @@ export const api = {
     request<void>(`/v1/networks/${networkId}/groups/${groupId}`, { method: 'DELETE' }),
 
   listSetupKeys: (networkId: number) =>
-    request<Page<SetupKey>>(`/v1/networks/${networkId}/setup-keys?limit=200`),
+    fetchAllPages<SetupKey>((limit, offset) =>
+      request<Page<SetupKey>>(
+        `/v1/networks/${networkId}/setup-keys?limit=${limit}&offset=${offset}`,
+      ),
+    ),
   createSetupKey: (
     networkId: number,
     data: {
@@ -254,7 +309,11 @@ export const api = {
     }),
 
   listPeers: (networkId: number, params = '') =>
-    request<Page<Peer>>(`/v1/networks/${networkId}/peers?limit=200&include_revoked=true${params}`),
+    fetchAllPages<Peer>((limit, offset) =>
+      request<Page<Peer>>(
+        `/v1/networks/${networkId}/peers?limit=${limit}&offset=${offset}&include_revoked=true${params}`,
+      ),
+    ),
   updatePeer: (
     networkId: number,
     peerId: number,
@@ -298,7 +357,9 @@ export const api = {
     request<PeerLogs>(`/v1/networks/${networkId}/peers/${peerId}/logs`),
 
   listPolicies: (networkId: number) =>
-    request<Page<Policy>>(`/v1/networks/${networkId}/policies?limit=200`),
+    fetchAllPages<Policy>((limit, offset) =>
+      request<Page<Policy>>(`/v1/networks/${networkId}/policies?limit=${limit}&offset=${offset}`),
+    ),
   createPolicy: (
     networkId: number,
     data: {
@@ -337,9 +398,16 @@ export const api = {
     }),
   deletePolicy: (networkId: number, policyId: number) =>
     request<void>(`/v1/networks/${networkId}/policies/${policyId}`, { method: 'DELETE' }),
+  previewPolicy: (networkId: number, data: PolicyPreviewRequest) =>
+    request<PolicyPreview>(`/v1/networks/${networkId}/policies/preview`, {
+      method: 'POST',
+      body: data,
+    }),
 
   listResources: (networkId: number) =>
-    request<Page<Resource>>(`/v1/networks/${networkId}/resources?limit=200`),
+    fetchAllPages<Resource>((limit, offset) =>
+      request<Page<Resource>>(`/v1/networks/${networkId}/resources?limit=${limit}&offset=${offset}`),
+    ),
   createResource: (
     networkId: number,
     data: {
@@ -372,7 +440,11 @@ export const api = {
     request<void>(`/v1/networks/${networkId}/resources/${resourceId}`, { method: 'DELETE' }),
 
   listResourceGroups: (networkId: number) =>
-    request<Page<ResourceGroup>>(`/v1/networks/${networkId}/resource-groups?limit=200`),
+    fetchAllPages<ResourceGroup>((limit, offset) =>
+      request<Page<ResourceGroup>>(
+        `/v1/networks/${networkId}/resource-groups?limit=${limit}&offset=${offset}`,
+      ),
+    ),
   createResourceGroup: (
     networkId: number,
     data: { name: string; description?: string | null },
@@ -396,7 +468,9 @@ export const api = {
     }),
 
   listRoutes: (networkId: number) =>
-    request<Page<Route>>(`/v1/networks/${networkId}/routes?limit=200`),
+    fetchAllPages<Route>((limit, offset) =>
+      request<Page<Route>>(`/v1/networks/${networkId}/routes?limit=${limit}&offset=${offset}`),
+    ),
   createRoute: (
     networkId: number,
     data: {
@@ -429,7 +503,11 @@ export const api = {
     request<void>(`/v1/networks/${networkId}/routes/${routeId}`, { method: 'DELETE' }),
 
   listDnsRecords: (networkId: number) =>
-    request<Page<DnsRecord>>(`/v1/networks/${networkId}/dns-records?limit=200`),
+    fetchAllPages<DnsRecord>((limit, offset) =>
+      request<Page<DnsRecord>>(
+        `/v1/networks/${networkId}/dns-records?limit=${limit}&offset=${offset}`,
+      ),
+    ),
   createDnsRecord: (
     networkId: number,
     data: { name: string; peer_id?: number | null; value?: string | null; description?: string | null },
@@ -453,21 +531,21 @@ export const api = {
     request<void>(`/v1/networks/${networkId}/dns-records/${recordId}`, { method: 'DELETE' }),
 
   getSettings: () => request<SystemSettings>('/v1/settings'),
-  listAuditEvents: (
-    params: {
-      networkId?: number | null
-      action?: string
-      limit?: number
-      offset?: number
-    } = {},
-  ) => {
+  listAuditEvents: (params: AuditListParams = {}) => {
     const query = new URLSearchParams()
     query.set('limit', String(params.limit ?? 200))
     query.set('offset', String(params.offset ?? 0))
     if (params.networkId) query.set('network_id', String(params.networkId))
     if (params.action) query.set('action', params.action)
+    if (params.objectType) query.set('object_type', params.objectType)
+    if (params.username) query.set('username', params.username)
+    if (params.q?.trim()) query.set('q', params.q.trim())
+    if (params.changesOnly) query.set('changes_only', 'true')
+    if (params.dateFrom) query.set('date_from', params.dateFrom)
+    if (params.dateTo) query.set('date_to', params.dateTo)
     return request<Page<AuditEvent>>(`/v1/audit-events?${query.toString()}`)
   },
+  getAuditFilters: () => request<AuditFilterOptions>('/v1/audit-events/filters'),
   getUpdates: (networkId?: number | null) => {
     const query = networkId ? `?network_id=${networkId}` : ''
     return request<UpdatesInfo>(`/v1/updates${query}`)
@@ -479,6 +557,17 @@ export const api = {
       stepUpToken,
     }),
   getRollouts: () => request<AgentRollout[]>('/v1/updates/rollouts'),
+  previewRollout: (data: {
+    release_id: number
+    network_id?: number | null
+    group_id?: number | null
+    canary_percent: number
+    previous_release_id?: number | null
+  }) =>
+    request<RolloutPreview>('/v1/updates/rollouts/preview', {
+      method: 'POST',
+      body: data,
+    }),
   createRollout: (
     data: {
       release_id: number

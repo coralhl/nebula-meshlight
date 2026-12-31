@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import type {
   Group,
@@ -24,6 +24,14 @@ import {
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
 import { StepUpCancelled, useStepUp } from '../stepup'
+import {
+  certExpiryState,
+  isPeerIssue,
+  peerIssues,
+  peerMatchesIssue,
+  peerRoleMatches,
+  type PeerIssue,
+} from '../peerAttention'
 
 function formatShortDate(value: string | null | undefined): string {
   if (!value) return '—'
@@ -78,9 +86,48 @@ export default function PeersPage() {
   const routes: Route[] = data?.routes ?? []
   const resources: Resource[] = data?.resources ?? []
   const resourceGroups: ResourceGroup[] = data?.resourceGroups ?? []
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [osFilter, setOsFilter] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const search = searchParams.get('q') ?? ''
+  const statusFilter = searchParams.get('status') ?? ''
+  const osFilter = searchParams.get('os') ?? ''
+  const groupFilter = searchParams.get('group') ?? ''
+  const roleFilter = searchParams.get('role') ?? ''
+  const presenceFilter = searchParams.get('presence') ?? ''
+  const rawIssue = searchParams.get('issue')
+  const issueFilter: PeerIssue | '' = isPeerIssue(rawIssue) ? rawIssue : ''
+  const attentionOnly = searchParams.get('attention') === '1'
+
+  function updateFilters(patch: Record<string, string | null>) {
+    const next = new URLSearchParams(searchParams)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const prevNetworkRef = useRef(network?.id)
+  useEffect(() => {
+    if (prevNetworkRef.current === network?.id) return
+    prevNetworkRef.current = network?.id
+    if (searchParams.has('group')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('group')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network?.id])
+
+  const openParam = Number(searchParams.get('open')) || null
+  useEffect(() => {
+    if (!openParam || !data?.peers) return
+    const found = data.peers.find((peer) => peer.id === openParam)
+    if (found) setCardPeer(found)
+    const next = new URLSearchParams(searchParams)
+    next.delete('open')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openParam, data?.peers])
   const [editing, setEditing] = useState<Peer | null>(null)
   const [cardPeer, setCardPeer] = useState<Peer | null>(null)
   const [configPeer, setConfigPeer] = useState<Peer | null>(null)
@@ -179,17 +226,47 @@ export default function PeersPage() {
     }
   }
 
-  const filtered = (data?.peers ?? []).filter((peer) => {
+  const allPeers = data?.peers ?? []
+  const filtered = allPeers.filter((peer) => {
     if (statusFilter && peer.status !== statusFilter) return false
     if (osFilter && (peer.os ?? 'unknown') !== osFilter) return false
-    if (!search) return true
-    const q = search.toLowerCase()
+    if (groupFilter && !peer.group_ids.includes(Number(groupFilter))) return false
+    if (roleFilter && !peerRoleMatches(peer, roleFilter, routes)) return false
+    if (presenceFilter && (peer.presence ?? 'unknown') !== presenceFilter) return false
+    if (attentionOnly && peerIssues(peer).length === 0) return false
+    if (issueFilter && !peerMatchesIssue(peer, issueFilter)) return false
+    if (!search.trim()) return true
+    const q = search.trim().toLowerCase()
     return (
       peer.name.toLowerCase().includes(q) ||
       peer.ip.includes(q) ||
-      peer.dns_name.toLowerCase().includes(q)
+      peer.dns_name.toLowerCase().includes(q) ||
+      (peer.hostname ?? '').toLowerCase().includes(q)
     )
   })
+  const hasFilters = Boolean(
+    search ||
+      statusFilter ||
+      osFilter ||
+      groupFilter ||
+      roleFilter ||
+      presenceFilter ||
+      issueFilter ||
+      attentionOnly,
+  )
+
+  function issueChipLabel(issue: PeerIssue): string {
+    switch (issue) {
+      case 'offline':
+        return t('Офлайн')
+      case 'error':
+        return t('Ошибки агента')
+      case 'drift':
+        return t('Дрейф конфигурации')
+      case 'cert_expiring':
+        return t('Сертификат истекает')
+    }
+  }
 
   return (
     <div className="page">
@@ -216,29 +293,111 @@ export default function PeersPage() {
             aria-label={t('Поиск по имени, IP, DNS')}
             placeholder={t('Поиск по имени, IP, DNS')}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateFilters({ q: e.target.value || null })}
           />
           <select
             aria-label={t('Все статусы')}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => updateFilters({ status: e.target.value || null })}
           >
             <option value="">{t('Все статусы')}</option>
-            <option value="active">{t('активен')}</option>
+            <option value="active">{t('Включённые')}</option>
             <option value="disabled">{t('Отключён')}</option>
             <option value="revoked">{t('Отозван')}</option>
             <option value="pending">{t('Ожидает')}</option>
           </select>
           <select
+            aria-label={t('Вся доступность')}
+            value={presenceFilter}
+            onChange={(e) => updateFilters({ presence: e.target.value || null })}
+          >
+            <option value="">{t('Вся доступность')}</option>
+            <option value="active">{t('активен')}</option>
+            <option value="idle">{t('простаивает')}</option>
+            <option value="offline">{t('офлайн')}</option>
+            <option value="re-enroll">{t('требует переустановки')}</option>
+          </select>
+          <select
+            aria-label={t('Все группы')}
+            value={groupFilter}
+            onChange={(e) => updateFilters({ group: e.target.value || null })}
+          >
+            <option value="">{t('Все группы')}</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('Все роли')}
+            value={roleFilter}
+            onChange={(e) => updateFilters({ role: e.target.value || null })}
+          >
+            <option value="">{t('Все роли')}</option>
+            <option value="lighthouse">Lighthouse</option>
+            <option value="relay">Relay</option>
+            <option value="exit_node">{t('Exit-узлы')}</option>
+            <option value="peer">{t('Обычные peer')}</option>
+          </select>
+          <select
             aria-label={t('Все ОС')}
             value={osFilter}
-            onChange={(e) => setOsFilter(e.target.value)}
+            onChange={(e) => updateFilters({ os: e.target.value || null })}
           >
             <option value="">{t('Все ОС')}</option>
             <option value="linux">Linux</option>
             <option value="windows">Windows</option>
             <option value="unknown">{t('неизвестно')}</option>
           </select>
+        </div>
+        <div className="attention-filter-bar">
+          <div className="attention-filter-chips" role="group" aria-label={t('Фильтры проблем')}>
+            <button
+              type="button"
+              className={`btn btn-sm${attentionOnly ? ' btn-primary' : ''}`}
+              aria-pressed={attentionOnly}
+              onClick={() =>
+                updateFilters(
+                  attentionOnly
+                    ? { attention: null }
+                    : { attention: '1', issue: null },
+                )
+              }
+            >
+              {t('Требуют внимания')}
+            </button>
+            {(['offline', 'error', 'drift', 'cert_expiring'] as const).map((issue) => (
+              <button
+                key={issue}
+                type="button"
+                className={`btn btn-sm${issueFilter === issue ? ' btn-primary' : ''}`}
+                aria-pressed={issueFilter === issue}
+                onClick={() =>
+                  updateFilters({
+                    issue: issueFilter === issue ? null : issue,
+                    attention: null,
+                  })
+                }
+              >
+                {issueChipLabel(issue)}
+              </button>
+            ))}
+          </div>
+          <div className="attention-filter-meta">
+            <span className="muted small">
+              {t('Найдено {shown} из {total}', { shown: filtered.length, total: allPeers.length })}
+            </span>
+            {hasFilters ? (
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => setSearchParams({}, { replace: true })}
+              >
+                {t('Сбросить фильтры')}
+              </button>
+            ) : null}
+          </div>
         </div>
         {loading && !data ? (
           <Loading />
@@ -315,7 +474,22 @@ export default function PeersPage() {
                       {formatShortDate(peer.last_seen)}
                     </td>
                     <td className="small nowrap" title={formatDate(peer.valid_until)}>
-                      {formatShortDate(peer.valid_until)}
+                      {(() => {
+                        const expiry = certExpiryState(peer)
+                        return (
+                          <span
+                            className={
+                              expiry === 'expired'
+                                ? 'error-inline'
+                                : expiry === 'soon'
+                                  ? 'cert-soon'
+                                  : undefined
+                            }
+                          >
+                            {formatShortDate(peer.valid_until)}
+                          </span>
+                        )
+                      })()}
                     </td>
                     <td className="actions actions-compact">
                       <button className="btn btn-sm" onClick={() => setCardPeer(peer)}>
@@ -334,6 +508,13 @@ export default function PeersPage() {
                     </td>
                   </tr>
                 ))}
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="muted">
+                      {hasFilters ? t('Нет peer\'ов по выбранным фильтрам.') : t("Peer'ов пока нет.")}
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>

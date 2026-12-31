@@ -166,3 +166,51 @@ class PolicyOut(ORMModel):
     ports: list[str]
     created_at: datetime
     updated_at: datetime
+
+
+class PolicyPreviewRequest(SchemaModel):
+    mode: Literal["create", "update", "delete"]
+    policy_id: int | None = Field(default=None, ge=1)
+    policy: PolicyCreate | None = None
+
+    @model_validator(mode="after")
+    def _validate_mode_requirements(self) -> "PolicyPreviewRequest":
+        if self.mode in ("create", "update") and self.policy is None:
+            raise ValueError(f"policy is required for mode '{self.mode}'")
+        if self.mode in ("update", "delete") and self.policy_id is None:
+            raise ValueError(f"policy_id is required for mode '{self.mode}'")
+        return self
+
+
+class PolicyPreviewPeerOut(SchemaModel):
+    id: int
+    name: str
+    ip: str
+
+
+class PolicyPreviewResourceOut(SchemaModel):
+    id: int
+    name: str
+    value: str
+
+
+class PolicyPreviewLinkOut(SchemaModel):
+    source_peer_id: int
+    source_peer_name: str
+    target_type: Literal["peer", "resource"]
+    target_id: int
+    target_name: str
+    via_peer_id: int | None = None
+    proto: str
+    ports: list[str]
+
+
+class PolicyPreviewOut(SchemaModel):
+    mode: Literal["create", "update", "delete"]
+    source_label: str
+    destination_label: str
+    affected_peers: list[PolicyPreviewPeerOut]
+    resources: list[PolicyPreviewResourceOut]
+    added_links: list[PolicyPreviewLinkOut]
+    removed_links: list[PolicyPreviewLinkOut]
+    total_links_after: int

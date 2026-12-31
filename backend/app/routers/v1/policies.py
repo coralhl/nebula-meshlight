@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.database import get_db
 from app.deps import require_network_read, require_network_write
+from app.schemas import policy as policy_schemas
 
 router = APIRouter()
 
@@ -25,6 +26,16 @@ def list_policies(
     return schemas.Page[schemas.PolicyOut](
         items=items, total=total, limit=limit, offset=offset
     )
+
+
+@router.post("/preview", response_model=policy_schemas.PolicyPreviewOut)
+def preview_policy(
+    network_id: int,
+    payload: policy_schemas.PolicyPreviewRequest,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_network_read),
+):
+    return crud.policies.preview_policy_impact(db, network_id, payload)
 
 
 @router.post(

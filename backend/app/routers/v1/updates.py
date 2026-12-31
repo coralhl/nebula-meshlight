@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.database import get_db
 from app.deps import get_current_admin, require_admin_step_up
+from app.schemas import updates as update_schemas
 
 router = APIRouter()
 
@@ -87,6 +88,15 @@ def list_rollouts(
         crud.rollouts.serialize_rollout(rollout)
         for rollout in crud.rollouts.list_rollouts(db, limit=limit)
     ]
+
+
+@router.post("/rollouts/preview", response_model=update_schemas.RolloutPreviewOut)
+def preview_rollout(
+    payload: update_schemas.RolloutCreate,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(get_current_admin),
+):
+    return crud.rollouts.preview_rollout(db, payload)
 
 
 @router.post(

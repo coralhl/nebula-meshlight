@@ -4,11 +4,12 @@ import hashlib
 import math
 from datetime import datetime, timezone
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session, joinedload
 
 from app import models, schemas
 from app.crud.audit import record_event
 from app.errors import ApiError
+from app.schemas import updates as update_schemas
 from app.utils import release_manifest
 
 
@@ -114,37 +115,105 @@ def _resolve_previous_release(
     )
 
 
+def _get_active_rollout(db: Session) -> models.AgentRollout | None:
+    return (
+        db.query(models.AgentRollout)
+        .filter(models.AgentRollout.status.in_(("active", "paused")))
+        .first()
+    )
+
+
+def _resolve_scope(
+    db: Session,
+    network_id: int | None,
+    group_id: int | None,
+) -> tuple[int | None, models.Network | None, models.Group | None]:
+    network = None
+    if network_id is not None:
+        network = db.get(models.Network, network_id)
+        if not network:
+            raise ApiError(404, "network_not_found", "Network not found")
+    group = None
+    if group_id is not None:
+        group = db.get(models.Group, group_id)
+        if not group:
+            raise ApiError(404, "group_not_found", "Group not found")
+        if network_id is None:
+            network_id = group.network_id
+            network = group.network
+        elif group.network_id != network_id:
+            raise ApiError(400, "group_network_mismatch", "Group belongs to another network")
+    return network_id, network, group
+
+
+def _resolve_rollout_previous_release(
+    db: Session,
+    release: models.AgentRelease,
+    previous_release_id: int | None,
+) -> models.AgentRelease | None:
+    if previous_release_id is not None:
+        if previous_release_id == release.id:
+            raise ApiError(400, "invalid_previous_release", "Previous release must differ from target release")
+        return get_release_or_404(db, previous_release_id)
+    return _resolve_previous_release(db, release)
+
+
+def _canary_count(candidate_count: int, canary_percent: int) -> int:
+    if candidate_count <= 0:
+        return 0
+    return max(1, math.ceil(candidate_count * canary_percent / 100))
+
+
+def _active_peers_query(
+    db: Session, network_id: int | None, group_id: int | None
+) -> Query:
+    query = (
+        db.query(models.Node)
+        .options(joinedload(models.Node.network))
+        .filter(models.Node.status == "active")
+    )
+    if network_id is not None:
+        query = query.filter(models.Node.network_id == network_id)
+    if group_id is not None:
+        query = (
+            query.join(
+                models.NodeGroup,
+                models.NodeGroup.node_id == models.Node.id,
+            )
+            .filter(models.NodeGroup.group_id == group_id)
+        )
+    return query
+
+
+def _eligible_peers(
+    db: Session,
+    network_id: int | None,
+    group_id: int | None,
+    manifest: dict,
+) -> list[models.Node]:
+    peers = _active_peers_query(db, network_id, group_id).order_by(models.Node.id).all()
+    return [
+        peer
+        for peer in peers
+        if release_manifest.artifact_for_platform(manifest, peer.os, peer.arch)
+        is not None
+    ]
+
+
 def _select_targets(
     db: Session,
     rollout: models.AgentRollout,
     manifest: dict,
     canary_percent: int,
 ) -> list[models.AgentRolloutTarget]:
-    query = db.query(models.Node).filter(models.Node.status == "active")
-    if rollout.network_id is not None:
-        query = query.filter(models.Node.network_id == rollout.network_id)
-    if rollout.group_id is not None:
-        query = (
-            query.join(
-                models.NodeGroup,
-                models.NodeGroup.node_id == models.Node.id,
-            )
-            .filter(models.NodeGroup.group_id == rollout.group_id)
-        )
-    peers = query.order_by(models.Node.id).all()
-    eligible = [
-        peer
-        for peer in peers
-        if release_manifest.artifact_for_platform(manifest, peer.os, peer.arch)
-        is not None
-    ]
+    eligible = _eligible_peers(db, rollout.network_id, rollout.group_id, manifest)
     if not eligible:
         raise ApiError(
             400,
             "rollout_no_targets",
             "No active peers with a supported OS/architecture in rollout scope",
         )
-    count = max(1, math.ceil(len(eligible) * canary_percent / 100))
+    count = _canary_count(len(eligible), canary_percent)
     ordered = sorted(
         eligible,
         key=lambda peer: hashlib.sha256(
@@ -178,34 +247,15 @@ def _create_rollout(
     canary_percent: int,
     previous_release_id: int | None = None,
 ) -> models.AgentRollout:
-    existing = (
-        db.query(models.AgentRollout)
-        .filter(models.AgentRollout.status.in_(("active", "paused")))
-        .first()
-    )
+    existing = _get_active_rollout(db)
     if existing:
         raise ApiError(
             409,
             "rollout_in_progress",
             "Another rollout is active or paused; resume or roll it back first",
         )
-    if network_id is not None and not db.get(models.Network, network_id):
-        raise ApiError(404, "network_not_found", "Network not found")
-    group = None
-    if group_id is not None:
-        group = db.get(models.Group, group_id)
-        if not group:
-            raise ApiError(404, "group_not_found", "Group not found")
-        if network_id is None:
-            network_id = group.network_id
-        elif group.network_id != network_id:
-            raise ApiError(400, "group_network_mismatch", "Group belongs to another network")
-    if previous_release_id is not None:
-        if previous_release_id == release.id:
-            raise ApiError(400, "invalid_previous_release", "Previous release must differ from target release")
-        previous = get_release_or_404(db, previous_release_id)
-    else:
-        previous = _resolve_previous_release(db, release)
+    network_id, _network, _group = _resolve_scope(db, network_id, group_id)
+    previous = _resolve_rollout_previous_release(db, release, previous_release_id)
     manifest = release_manifest.parse_manifest(release.manifest)
     rollout = models.AgentRollout(
         release_id=release.id,
@@ -243,6 +293,64 @@ def create_rollout(
         group_id=payload.group_id,
         canary_percent=payload.canary_percent,
         previous_release_id=payload.previous_release_id,
+    )
+
+
+def preview_rollout(
+    db: Session,
+    payload: schemas.RolloutCreate,
+) -> update_schemas.RolloutPreviewOut:
+    """Read-only rollout preview; performs no writes, commits or audit events.
+
+    ``candidates`` lists every eligible peer (not just the canary subset, whose
+    selection hashes ``rollout.id`` known only at creation), ordered by
+    ``(network_id, peer_name, peer_id)``.
+    """
+    release = get_release_or_404(db, payload.release_id)
+    network_id, network, group = _resolve_scope(db, payload.network_id, payload.group_id)
+    group_id = group.id if group else None
+    previous = _resolve_rollout_previous_release(db, release, payload.previous_release_id)
+    manifest = release_manifest.parse_manifest(release.manifest)
+    eligible = _eligible_peers(db, network_id, group_id, manifest)
+    scoped_peers = _active_peers_query(db, network_id, group_id).all()
+    unsupported_count = sum(
+        1
+        for peer in scoped_peers
+        if release_manifest.artifact_for_platform(manifest, peer.os, peer.arch) is None
+    )
+    candidate_count = len(eligible)
+    active_rollout = _get_active_rollout(db)
+    ordered = sorted(
+        eligible,
+        key=lambda peer: (peer.network_id or 0, peer.name, peer.id),
+    )
+    return update_schemas.RolloutPreviewOut(
+        release_id=release.id,
+        release_version=release.version,
+        network_id=network_id,
+        network_name=network.name if network else None,
+        group_id=group_id,
+        group_name=group.name if group else None,
+        canary_percent=payload.canary_percent,
+        candidate_count=candidate_count,
+        canary_count=_canary_count(candidate_count, payload.canary_percent),
+        unsupported_count=unsupported_count,
+        previous_release_id=previous.id if previous else None,
+        previous_release_version=previous.version if previous else None,
+        active_rollout_id=active_rollout.id if active_rollout else None,
+        candidates=[
+            update_schemas.RolloutPreviewCandidateOut(
+                peer_id=peer.id,
+                peer_name=peer.name,
+                network_id=peer.network_id or 0,
+                network_name=peer.network.name if peer.network else None,
+                os=peer.os,
+                arch=peer.arch,
+                agent_version=peer.agent_version,
+                already_on_release=peer.agent_version == release.version,
+            )
+            for peer in ordered
+        ],
     )
 
 

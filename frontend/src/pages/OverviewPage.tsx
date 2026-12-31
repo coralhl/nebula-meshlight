@@ -1,16 +1,40 @@
-import { useOutletContext } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api } from '../api'
 import { ErrorBox, Loading, NoNetwork, presenceLabel, useAsync } from '../components/ui'
 import type { LayoutContext } from '../layout'
+import type { PeerIssue } from '../peerAttention'
+import { CERT_WARNING_DAYS, PEER_ISSUES, peerIssues } from '../peerAttention'
+import { useOutletContext } from 'react-router-dom'
+
+function issueLabel(issue: PeerIssue, t: (key: string) => string): string {
+  switch (issue) {
+    case 'offline':
+      return t('Офлайн')
+    case 'error':
+      return t('Ошибки агента')
+    case 'drift':
+      return t('Дрейф конфигурации')
+    case 'cert_expiring':
+      return t('Сертификат истекает')
+  }
+}
 
 export default function OverviewPage() {
   const { t } = useI18n()
   const { network } = useOutletContext<LayoutContext>()
-  const { data: status, error, loading, reload } = useAsync(
-    async () => (network ? api.networkStatus(network.id) : null),
+  const { data, error, loading, reload } = useAsync(
+    async () => {
+      if (!network) return null
+      const [status, peerPage] = await Promise.all([
+        api.networkStatus(network.id),
+        api.listPeers(network.id),
+      ])
+      return { status, peers: peerPage.items }
+    },
     [network?.id],
   )
+  const status = data?.status ?? null
 
   if (!network) return <NoNetwork />
 
@@ -18,6 +42,20 @@ export default function OverviewPage() {
   const onlineRelays = status?.relays.filter((relay) => relay.online).length ?? 0
   const presenceOrder = ['active', 'idle', 'offline', 're-enroll'] as const
   const osEntries = Object.entries(status?.peers.by_os ?? {})
+  const peers = data?.peers ?? []
+  const issueCounts: Record<PeerIssue, number> = {
+    offline: 0,
+    error: 0,
+    drift: 0,
+    cert_expiring: 0,
+  }
+  const attentionPeers = peers
+    .map((peer) => ({ peer, issues: peerIssues(peer) }))
+    .filter((entry) => entry.issues.length > 0)
+    .sort((a, b) => a.peer.name.localeCompare(b.peer.name))
+  for (const entry of attentionPeers) {
+    for (const issue of entry.issues) issueCounts[issue] += 1
+  }
 
   return (
     <div className="page">
@@ -41,7 +79,7 @@ export default function OverviewPage() {
         </button>
       </div>
       <ErrorBox error={error} />
-      {loading && !status ? (
+      {loading && !data ? (
         <Loading />
       ) : status ? (
         <>
@@ -81,6 +119,69 @@ export default function OverviewPage() {
               </span>
             </div>
           </div>
+
+          <section className="card attention-panel" aria-label={t('Требует внимания')}>
+            <div className="modal-toolbar" style={{ marginBottom: 10 }}>
+              <h2 style={{ margin: 0 }}>{t('Требует внимания')}</h2>
+              {attentionPeers.length > 0 ? (
+                <Link className="btn btn-sm" to="/peers?attention=1">
+                  {t('Все проблемные ({count})', { count: attentionPeers.length })}
+                </Link>
+              ) : null}
+            </div>
+            {attentionPeers.length === 0 ? (
+              <p className="muted small attention-ok" style={{ margin: 0 }}>
+                <span className="fleet-dot presence-active" />
+                {t('Проблем с доступностью, конфигурацией и сертификатами не обнаружено.')}
+              </p>
+            ) : (
+              <>
+                <div className="attention-categories">
+                  {PEER_ISSUES.map((issue) => (
+                    <Link
+                      key={issue}
+                      to={`/peers?issue=${issue}`}
+                      className={`attention-cat${issueCounts[issue] === 0 ? ' attention-cat-zero' : ''}`}
+                    >
+                      <strong>{issueCounts[issue]}</strong>
+                      <span>{issueLabel(issue, t)}</span>
+                    </Link>
+                  ))}
+                </div>
+                <p className="muted small" style={{ margin: '8px 0 0' }}>
+                  {t('Сертификаты: предупреждение за {days} дней до истечения.', { days: CERT_WARNING_DAYS })}
+                </p>
+                <ul className="attention-list">
+                  {attentionPeers.slice(0, 8).map(({ peer, issues }) => (
+                    <li key={peer.id}>
+                      <Link to={`/peers?open=${peer.id}`} className="attention-peer-link">
+                        <span className="attention-peer-name">
+                          <strong>{peer.name}</strong>{' '}
+                          <span className="mono muted small">{peer.ip}</span>
+                        </span>
+                        <span className="attention-peer-badges">
+                          {issues.map((issue) => (
+                            <span
+                              key={issue}
+                              className={`badge ${
+                                issue === 'offline'
+                                  ? 'badge-off'
+                                  : issue === 'error' || issue === 'drift'
+                                    ? 'badge-warn'
+                                    : ''
+                              }`}
+                            >
+                              {issueLabel(issue, t)}
+                            </span>
+                          ))}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
 
           <div className="overview-layout">
             <div className="card">

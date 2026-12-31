@@ -130,6 +130,18 @@ const dict: Record<string, string> = {
   'Сеть {name}': 'Network {name}',
   'Создана: {date}': 'Created: {date}',
   'DNS-домен': 'DNS domain',
+  "Включённые": "Enabled",
+  "Вся доступность": "Any availability",
+  "Все группы": "All groups",
+  "Все роли": "All roles",
+  "Обычные peer": "Regular peers",
+  "Фильтры проблем": "Issue filters",
+  "Требуют внимания": "Needs attention",
+  "Офлайн": "Offline",
+  "Ошибки агента": "Agent errors",
+  "Дрейф конфигурации": "Configuration drift",
+  "Сертификат истекает": "Certificate expiring",
+  "Нет peer'ов по выбранным фильтрам.": "No peers match the selected filters.",
+  "Peer'ов пока нет.": "No peers yet.",
 }
-
 export default dict

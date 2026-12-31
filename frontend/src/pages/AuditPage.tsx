@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useI18n, type TFunction } from '../i18n'
 import { api } from '../api'
@@ -180,42 +180,105 @@ export default function AuditPage() {
   const { t } = useI18n()
   const { networks } = useOutletContext<LayoutContext>()
   const [networkFilter, setNetworkFilter] = useState('')
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
+  const [usernameFilter, setUsernameFilter] = useState('')
+  const [actionFilter, setActionFilter] = useState('')
+  const [objectTypeFilter, setObjectTypeFilter] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [changesOnly, setChangesOnly] = useState(false)
   const pageSize = 100
   const [offset, setOffset] = useState(0)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 350)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
+  const {
+    data: filterOptions,
+    reload: reloadFilterOptions,
+  } = useAsync(() => api.getAuditFilters(), [])
+
+  const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo)
   const { data, error, loading, reload } = useAsync(
     () =>
-      api.listAuditEvents({
+      invalidRange
+        ? Promise.resolve(null)
+        : api.listAuditEvents({
         networkId: networkFilter ? Number(networkFilter) : null,
+        q: search || undefined,
+        username: usernameFilter || undefined,
+        action: actionFilter || undefined,
+        objectType: objectTypeFilter || undefined,
+        dateFrom: dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : undefined,
+        dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined,
+        changesOnly: changesOnly || undefined,
         limit: pageSize,
         offset,
       }),
-    [networkFilter, offset, pageSize],
+    [
+      networkFilter,
+      search,
+      usernameFilter,
+      actionFilter,
+      objectTypeFilter,
+      dateFrom,
+      dateTo,
+      changesOnly,
+      invalidRange,
+      offset,
+    ],
   )
 
-  const rawEvents: AuditEvent[] = data?.items ?? []
-  const events = rawEvents.filter((event) => {
-    if (changesOnly && (event.action === 'auth.login' || event.action === 'auth.step_up')) {
-      return false
-    }
-    if (!search) return true
-    const q = search.toLowerCase()
-    const haystack = [
-      event.action,
-      actionLabel(event.action, t),
-      event.username ?? '',
-      event.object_type,
-      objectTypeLabel(event.object_type, t),
-      objectName(event),
-      detailsText(event.details, t),
-    ]
-      .join(' ')
-      .toLowerCase()
-    return haystack.includes(q)
-  })
+  useEffect(() => {
+    setOffset(0)
+  }, [
+    networkFilter,
+    search,
+    usernameFilter,
+    actionFilter,
+    objectTypeFilter,
+    dateFrom,
+    dateTo,
+    changesOnly,
+  ])
+
+  const events: AuditEvent[] = data?.items ?? []
   const hasPrev = offset > 0
   const hasNext = data ? offset + pageSize < data.total : false
+  const hasFilters = Boolean(
+    networkFilter ||
+      searchInput ||
+      usernameFilter ||
+      actionFilter ||
+      objectTypeFilter ||
+      dateFrom ||
+      dateTo ||
+      changesOnly,
+  )
+
+  function resetFilters() {
+    setNetworkFilter('')
+    setSearchInput('')
+    setSearch('')
+    setUsernameFilter('')
+    setActionFilter('')
+    setObjectTypeFilter('')
+    setDateFrom('')
+    setDateTo('')
+    setChangesOnly(false)
+    setOffset(0)
+  }
+
+  const actionChoices = Array.from(
+    new Set([...(filterOptions?.actions ?? []), ...(actionFilter ? [actionFilter] : [])]),
+  ).sort()
+  const objectTypeChoices = Array.from(
+    new Set([...(filterOptions?.object_types ?? []), ...(objectTypeFilter ? [objectTypeFilter] : [])]),
+  ).sort()
+  const usernameChoices = filterOptions?.usernames ?? []
 
   return (
     <div className="page">
@@ -224,21 +287,24 @@ export default function AuditPage() {
           <h1>{t('Журнал операций')}</h1>
           <p className="muted">{t('Кто и что менял в control plane')}</p>
         </div>
-        <button className="btn" onClick={() => void reload()}>
+        <button
+          className="btn"
+          onClick={() => {
+            void reload()
+            void reloadFilterOptions()
+          }}
+        >
           {t('Обновить')}
         </button>
       </div>
-      <ErrorBox error={error} />
+      {invalidRange ? null : <ErrorBox error={error} />}
 
       <div className="card">
         <div className="filters">
           <select
             aria-label={t('Все сети')}
             value={networkFilter}
-            onChange={(e) => {
-              setNetworkFilter(e.target.value)
-              setOffset(0)
-            }}
+            onChange={(e) => setNetworkFilter(e.target.value)}
           >
             <option value="">{t('Все сети')}</option>
             {networks.map((network) => (
@@ -248,28 +314,89 @@ export default function AuditPage() {
             ))}
           </select>
           <input
-            aria-label={t('Поиск по действию, пользователю, объекту')}
-            placeholder={t('Поиск по действию, пользователю, объекту')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            aria-label={t('Поиск по всему журналу')}
+            placeholder={t('Поиск по действию, пользователю, объекту, деталям')}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
           />
+          <select
+            aria-label={t('Все пользователи')}
+            value={usernameFilter}
+            onChange={(e) => setUsernameFilter(e.target.value)}
+          >
+            <option value="">{t('Все пользователи')}</option>
+            {usernameChoices.map((username) => (
+              <option key={username} value={username}>
+                {username}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('Все действия')}
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+          >
+            <option value="">{t('Все действия')}</option>
+            {actionChoices.map((action) => (
+              <option key={action} value={action} title={action}>
+                {actionLabel(action, t)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('Все типы объектов')}
+            value={objectTypeFilter}
+            onChange={(e) => setObjectTypeFilter(e.target.value)}
+          >
+            <option value="">{t('Все типы объектов')}</option>
+            {objectTypeChoices.map((type) => (
+              <option key={type} value={type}>
+                {objectTypeLabel(type, t)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filters audit-date-filters">
+          <label className="audit-date-label">
+            <span className="muted small">{t('С даты')}</span>
+            <input
+              type="date"
+              aria-label={t('С даты')}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="audit-date-label">
+            <span className="muted small">{t('По дату')}</span>
+            <input
+              type="date"
+              aria-label={t('По дату')}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
           <label className="checkbox-label filters-checkbox">
             <input
               type="checkbox"
               checked={changesOnly}
-              onChange={(e) => {
-              setChangesOnly(e.target.checked)
-              setOffset(0)
-            }}
+              onChange={(e) => setChangesOnly(e.target.checked)}
             />
             {t('Только изменения')}
           </label>
+          {hasFilters ? (
+            <button type="button" className="link-btn" onClick={resetFilters}>
+              {t('Сбросить фильтры')}
+            </button>
+          ) : null}
         </div>
+        {dateFrom && dateTo && dateFrom > dateTo ? (
+          <p className="error-inline small">{t('Дата начала периода позже даты окончания.')}</p>
+        ) : null}
         {loading && !data ? (
           <Loading />
         ) : events.length === 0 ? (
           <p className="muted">
-            {rawEvents.length > 0 ? t('Нет событий по фильтрам.') : t('Событий пока нет.')}
+            {hasFilters ? t('Нет событий по выбранным фильтрам.') : t('Событий пока нет.')}
           </p>
         ) : (
           <div className="table-wrap">
@@ -323,7 +450,7 @@ export default function AuditPage() {
             </table>
           </div>
         )}
-        {data && data.total > 0 ? (
+        {data && data.total > 0 && !(dateFrom && dateTo && dateFrom > dateTo) ? (
           <div className="form-actions audit-pager" style={{ marginTop: 12 }}>
             <span className="muted small">
               {t('Показано {from}–{to} из {total}', {

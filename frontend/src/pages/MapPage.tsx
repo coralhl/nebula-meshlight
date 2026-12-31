@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useLocation, useOutletContext } from 'react-router-dom'
 import { api } from '../api'
-import type { Group, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
+import type { Group, Peer, Policy, PolicyPreview, PolicyPreviewLink, Resource, ResourceGroup, Route } from '../types'
 import type { LayoutContext } from '../layout'
 import { ErrorBox, Loading, NoNetwork, presenceLabel, useAsync } from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
@@ -95,7 +95,10 @@ function peerRoleClass(peer: Peer) {
 
 export default function MapPage() {
   const { network } = useOutletContext<LayoutContext>()
+  const location = useLocation()
   const { t } = useI18n()
+  const incomingPreview =
+    (location.state as { policyPreview?: PolicyPreview } | null)?.policyPreview ?? null
   const { data, error, loading, reload } = useAsync<MapData | null>(
     async () => {
       if (!network) return null
@@ -126,7 +129,10 @@ export default function MapPage() {
   const [showDiscovery, setShowDiscovery] = useState(true)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showLegend, setShowLegend] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [preview, setPreview] = useState<PolicyPreview | null>(incomingPreview)
   const filtersRef = useRef<HTMLDivElement | null>(null)
+  const searchRef = useRef<HTMLInputElement | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<{
     id: string
     from: string
@@ -144,7 +150,13 @@ export default function MapPage() {
     setOverrides({})
     setSelectedId(null)
     setSelectedEdge(null)
+    setSearchQuery('')
+    setPreview(null)
   }, [network?.id])
+
+  useEffect(() => {
+    if (incomingPreview) setPreview(incomingPreview)
+  }, [incomingPreview])
 
   useEffect(() => {
     if (!filtersOpen) return
@@ -156,6 +168,18 @@ export default function MapPage() {
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [filtersOpen])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (filtersOpen) setFiltersOpen(false)
+      if (selectedId !== null) setSelectedId(null)
+      if (selectedEdge !== null) setSelectedEdge(null)
+      if (preview !== null) setPreview(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [filtersOpen, selectedId, selectedEdge, preview])
 
   const map = useMemo(() => {
     if (!data) return null
@@ -421,7 +445,10 @@ export default function MapPage() {
     if (drag.kind === 'pan') {
       setSelectedId(null)
       setSelectedEdge(null)
+      setPreview(null)
     } else if (drag.nodeId !== undefined) {
+      setSelectedEdge(null)
+      setPreview(null)
       setSelectedId(drag.nodeId)
     }
   }
@@ -432,6 +459,7 @@ export default function MapPage() {
       return
     }
     setSelectedEdge(null)
+    setPreview(null)
     setSelectedId(peerId)
   }
 
@@ -440,6 +468,70 @@ export default function MapPage() {
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
   const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+  const searchMatches = useMemo(() => {
+    if (!map || !normalizedQuery) return []
+    return map.activePeers.filter((peer) => {
+      return (
+        peer.name.toLowerCase().includes(normalizedQuery) ||
+        peer.ip.includes(normalizedQuery) ||
+        (peer.dns_name ?? '').toLowerCase().includes(normalizedQuery) ||
+        (peer.hostname ?? '').toLowerCase().includes(normalizedQuery)
+      )
+    })
+  }, [map, normalizedQuery])
+  const searchMatchIds = useMemo(
+    () => new Set(searchMatches.map((peer) => peer.id)),
+    [searchMatches],
+  )
+  const affectedPeerIds = useMemo(
+    () => new Set((preview?.affected_peers ?? []).map((peer) => peer.id)),
+    [preview],
+  )
+
+  function focusPeer(peerId: number) {
+    if (!map) return
+    const pos = effectivePositions.get(peerId)
+    if (!pos) return
+    const k = clamp(Math.max(view.k, 1.15), 0.45, 2.6)
+    setView({
+      k,
+      x: map.width / 2 - pos.x * k,
+      y: map.height / 2 - pos.y * k,
+    })
+    setSelectedEdge(null)
+    setPreview(null)
+    setSelectedId(peerId)
+    setSearchQuery('')
+    setFiltersOpen(false)
+    searchRef.current?.blur()
+  }
+
+  function previewLinkPoints(link: PolicyPreviewLink): { start: Point; end: Point } | null {
+    if (!map) return null
+    const from = effectivePositions.get(link.source_peer_id)
+    const isRes = link.target_type === 'resource'
+    const to = isRes
+      ? map.resourcePositions.get(link.target_id)
+      : effectivePositions.get(link.target_id)
+    if (!from || !to) return null
+    const start = rectEdge(from, to, NODE_W / 2 + 4, NODE_H / 2 + 4)
+    const end = rectEdge(
+      to,
+      from,
+      (isRes ? RES_W : NODE_W) / 2 + 8,
+      (isRes ? RES_H : NODE_H) / 2 + 8,
+    )
+    return { start, end }
+  }
+
+  const previewModeLabel = preview
+    ? preview.mode === 'create'
+      ? t('Создание политики')
+      : preview.mode === 'update'
+        ? t('Изменение политики')
+        : t('Удаление политики')
+    : ''
 
   const edgeState = (a: number, b: number) => {
     if (selectedId === null) return ''
@@ -451,7 +543,9 @@ export default function MapPage() {
       <div className="page-head">
         <div>
           <h1>{t('Карта сети')}</h1>
-          <p className="muted">{t('Узлы, политики и маршруты. Клик по узлу открывает карточку.')}</p>
+          <p className="muted">
+            {t('Настроенный доступ и маршруты (не замер живого трафика). Клик по узлу открывает карточку.')}
+          </p>
         </div>
         <div className="head-actions">
           <button className="btn" onClick={() => void reload()}>
@@ -473,15 +567,59 @@ export default function MapPage() {
             ) : (
               <>
                 <div className="map-overlay-panel" ref={filtersRef}>
-                  <button
-                    className="map-filters-toggle"
-                    type="button"
-                    aria-expanded={filtersOpen}
-                    onClick={() => setFiltersOpen((open) => !open)}
-                  >
-                    <span>{t('Фильтры')}</span>
-                    <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
-                  </button>
+                  <div className="map-overlay-top">
+                    <button
+                      className="map-filters-toggle"
+                      type="button"
+                      aria-expanded={filtersOpen}
+                      onClick={() => setFiltersOpen((open) => !open)}
+                    >
+                      <span>{t('Фильтры')}</span>
+                      <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+                    </button>
+                    <div className="map-search-wrap">
+                      <input
+                        ref={searchRef}
+                        type="search"
+                        className="map-peer-search"
+                        aria-label={t('Поиск peer на карте')}
+                        placeholder={t('Найти peer по имени или IP')}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && searchMatches[0]) {
+                            e.preventDefault()
+                            focusPeer(searchMatches[0].id)
+                          } else if (e.key === 'Escape') {
+                            e.stopPropagation()
+                            if (searchQuery) setSearchQuery('')
+                            else e.currentTarget.blur()
+                          }
+                        }}
+                      />
+                      {normalizedQuery ? (
+                        <div className="map-search-results" role="listbox" aria-label={t('Результаты поиска peer')}>
+                          {searchMatches.length > 0 ? (
+                            searchMatches.slice(0, 8).map((peer) => (
+                              <button
+                                key={peer.id}
+                                type="button"
+                                role="option"
+                                aria-selected={false}
+                                className="map-search-result"
+                                onClick={() => focusPeer(peer.id)}
+                              >
+                                <strong>{peer.name}</strong>
+                                <span className="mono muted small">{peer.ip}</span>
+                              </button>
+                            ))
+                          ) : (
+                            <div className="map-search-empty muted small">{t('Peer не найден')}</div>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                   {filtersOpen ? (
                     <div className="map-filters-dropdown">
                       <div className="map-filter-group">
@@ -532,9 +670,14 @@ export default function MapPage() {
                           <span className="legend-dot dot-lighthouse" /> Lighthouse
                           <span className="legend-dot dot-relay" /> Relay
                           <span className="legend-item legend-dash" /> Discovery
-                          <span className="legend-item legend-policy" /> {t('Политика')}
+                          <span className="legend-item legend-policy" /> {t('Разрешено политикой')}
                           <span className="legend-item legend-route" /> {t('Маршрут')}
                         </span>
+                      ) : null}
+                      {showLegend ? (
+                        <p className="map-legend-note muted small" style={{ margin: 0 }}>
+                          {t('Рёбра политик показывают доступ по настройкам групп, а не подтверждённую связность. Доступность узла смотрите по точке статуса.')}
+                        </p>
                       ) : null}
                     </div>
                   ) : null}
@@ -607,6 +750,26 @@ export default function MapPage() {
                     >
                       <path d="M0,0 L9,4.5 L0,9 Z" fill="#d68910" />
                     </marker>
+                    <marker
+                      id="arrow-preview-add"
+                      markerWidth="10"
+                      markerHeight="10"
+                      refX="8"
+                      refY="4.5"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L9,4.5 L0,9 Z" fill="#15803d" />
+                    </marker>
+                    <marker
+                      id="arrow-preview-remove"
+                      markerWidth="10"
+                      markerHeight="10"
+                      refX="8"
+                      refY="4.5"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L9,4.5 L0,9 Z" fill="#d92d20" />
+                    </marker>
                     <filter id="node-shadow" x="-20%" y="-20%" width="140%" height="160%">
                       <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#101828" floodOpacity="0.12" />
                     </filter>
@@ -663,6 +826,7 @@ export default function MapPage() {
                             }
                             event.stopPropagation()
                             setSelectedId(null)
+                            setPreview(null)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -733,6 +897,7 @@ export default function MapPage() {
                             }
                             event.stopPropagation()
                             setSelectedId(null)
+                            setPreview(null)
                             setSelectedEdge({
                               id: edgeId,
                               from: edge.from.name,
@@ -903,6 +1068,42 @@ export default function MapPage() {
                         })
                       : null}
 
+                    {/* Policy impact preview overlay */}
+                    {preview ? (
+                      <g className="map-preview-links" pointerEvents="none">
+                        {preview.removed_links.slice(0, 2000).map((link, index) => {
+                          const pts = previewLinkPoints(link)
+                          if (!pts) return null
+                          return (
+                            <line
+                              key={`prev-rm-${link.source_peer_id}-${link.target_type}-${link.target_id}-${index}`}
+                              x1={pts.start.x}
+                              y1={pts.start.y}
+                              x2={pts.end.x}
+                              y2={pts.end.y}
+                              className="edge-preview edge-preview-removed"
+                              markerEnd="url(#arrow-preview-remove)"
+                            />
+                          )
+                        })}
+                        {preview.added_links.slice(0, 2000).map((link, index) => {
+                          const pts = previewLinkPoints(link)
+                          if (!pts) return null
+                          return (
+                            <line
+                              key={`prev-add-${link.source_peer_id}-${link.target_type}-${link.target_id}-${index}`}
+                              x1={pts.start.x}
+                              y1={pts.start.y}
+                              x2={pts.end.x}
+                              y2={pts.end.y}
+                              className="edge-preview edge-preview-added"
+                              markerEnd="url(#arrow-preview-add)"
+                            />
+                          )
+                        })}
+                      </g>
+                    ) : null}
+
                     {/* Peer cards */}
                     {map.activePeers.map((peer) => {
                       const pos = effectivePositions.get(peer.id)
@@ -920,7 +1121,9 @@ export default function MapPage() {
                           transform={`translate(${pos.x},${pos.y})`}
                           className={`map-node map-node-card ${peer.status !== 'active' ? 'node-disabled' : ''} ${
                             selected ? 'node-selected' : ''
-                          }`}
+                          }${normalizedQuery && !searchMatchIds.has(peer.id) ? ' node-search-dim' : ''}${
+                            normalizedQuery && searchMatchIds.has(peer.id) ? ' node-search-match' : ''
+                          }${preview && affectedPeerIds.has(peer.id) ? ' node-preview-affected' : ''}`}
                           onPointerDown={(e) => startNodeDrag(peer.id, e)}
                           onClick={() => handleNodeClick(peer.id)}
                         >
@@ -976,7 +1179,79 @@ export default function MapPage() {
                 </svg>
               </>
             )}
-          {selectedEdge || selectedPeer ? (
+          {preview ? (
+            <aside className="map-popup map-preview-popup card" aria-label={previewModeLabel}>
+              <div className="map-side-head">
+                <h2>{previewModeLabel}</h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setPreview(null)}
+                  aria-label={t('Закрыть предпросмотр')}
+                >
+                  ×
+                </button>
+              </div>
+              <p className="small map-edge-pair">
+                <strong>{preview.source_label}</strong> → <strong>{preview.destination_label}</strong>
+              </p>
+              <div className="preview-legend">
+                <span>
+                  <span className="preview-swatch preview-swatch-add" />
+                  {t('Новые связи: {count}', { count: preview.added_links.length })}
+                </span>
+                <span>
+                  <span className="preview-swatch preview-swatch-remove" />
+                  {t('Удаляемые связи: {count}', { count: preview.removed_links.length })}
+                </span>
+              </div>
+              <p className="muted small" style={{ margin: '8px 0' }}>
+                {t('Затронуто peer: {count}. Связей после изменения: {total}.', {
+                  count: preview.affected_peers.length,
+                  total: preview.total_links_after,
+                })}
+              </p>
+              {preview.added_links.length > 0 ? (
+                <>
+                  <h3 className="preview-list-title">{t('Добавятся')}</h3>
+                  <ul className="simple-list preview-link-list">
+                    {preview.added_links.slice(0, 20).map((link, index) => (
+                      <li key={`pa-${link.source_peer_id}-${link.target_id}-${index}`} className="preview-added-text">
+                        {link.source_peer_name} → {link.target_name}
+                        {link.target_type === 'resource' ? ` (${t('ресурс')})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {preview.removed_links.length > 0 ? (
+                <>
+                  <h3 className="preview-list-title">{t('Исчезнут')}</h3>
+                  <ul className="simple-list preview-link-list">
+                    {preview.removed_links.slice(0, 20).map((link, index) => (
+                      <li key={`pr-${link.source_peer_id}-${link.target_id}-${index}`} className="preview-removed-text">
+                        {link.source_peer_name} → {link.target_name}
+                        {link.target_type === 'resource' ? ` (${t('ресурс')})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {preview.added_links.length > 20 || preview.removed_links.length > 20 ? (
+                <p className="muted small">{t('В списке показаны первые 20 связей каждого типа.')}</p>
+              ) : null}
+              {preview.added_links.length > 2000 || preview.removed_links.length > 2000 ? (
+                <p className="muted small">
+                  {t('На схеме рисуются первые 2000 связей каждого типа; полный список — в окне подтверждения.')}
+                </p>
+              ) : null}
+              <div className="form-actions" style={{ marginTop: 12 }}>
+                <Link className="btn btn-sm" to="/policies">
+                  {t('Вернуться к политикам')}
+                </Link>
+              </div>
+            </aside>
+          ) : selectedEdge || selectedPeer ? (
           <aside className="map-popup card">
             {selectedEdge ? (
               <>
@@ -998,6 +1273,9 @@ export default function MapPage() {
                     <li key={index}>{label}</li>
                   ))}
                 </ul>
+                <p className="muted small" style={{ marginBottom: 0 }}>
+                  {t('Показано настроенное разрешение доступа. Фактический трафик по этой связи здесь не проверяется.')}
+                </p>
               </>
             ) : selectedPeer ? (
               <>

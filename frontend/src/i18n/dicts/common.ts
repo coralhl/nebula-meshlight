@@ -207,6 +207,9 @@ const dict: Record<string, string> = {
   'ресурс {name}': 'resource {name}',
   'группа ресурсов {name}': 'resource group {name}',
   'все peer’ы': 'all peers',
+  "Найдено {shown} из {total}": "Showing {shown} of {total}",
+  "Сбросить фильтры": "Reset filters",
+  "Ресурс": "Resource",
+  "ресурс": "resource",
 }
-
 export default dict

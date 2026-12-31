@@ -1,8 +1,9 @@
 """Peer installation script and binary downloads."""
 
+import hashlib
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,15 @@ ARTIFACTS = {
         PROJECT_ROOT / "agent" / "systemd" / "nebula-agent.service"
     ),
 }
+
+LEGACY_BUNDLE_FILES = (
+    "nebula",
+    "nebula-cert",
+    "nebula-agent",
+    "nebula.service",
+    "nebula-agent.service",
+)
+WINDOWS_BUNDLE_FILENAME = "nebula-meshlight-agent-windows-amd64.zip"
 
 INSTALL_SCRIPT = r"""#!/usr/bin/env bash
 set -euo pipefail
@@ -186,6 +196,117 @@ def update_agent_script() -> PlainTextResponse:
     return PlainTextResponse(
         UPDATE_AGENT_SCRIPT,
         media_type="text/x-shellscript",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@router.get("/install/platforms")
+def install_platforms(
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    missing = [
+        name
+        for name in LEGACY_BUNDLE_FILES
+        if ARTIFACTS.get(name) is None or not ARTIFACTS[name].is_file()
+    ]
+
+    releases = (
+        db.query(models.AgentRelease)
+        .order_by(
+            models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc()
+        )
+        .limit(50)
+        .all()
+    )
+    release_items: list[dict] = []
+    for release in releases:
+        try:
+            manifest = release_manifest.parse_manifest(release.manifest)
+        except release_manifest.ManifestError:
+            continue
+
+        platforms: list[dict] = []
+        for item in manifest["artifacts"]:
+            try:
+                path = release_manifest.artifact_path(
+                    release.version, item["filename"]
+                )
+            except release_manifest.ManifestError:
+                continue
+            if not path.is_file():
+                continue
+            platforms.append(
+                {
+                    "os": item["os"],
+                    "arch": item["arch"],
+                    "filename": item["filename"],
+                    "sha256": item["sha256"],
+                    "size": item["size"],
+                    "download_url": (
+                        f"/downloads/releases/{release.version}/{item['filename']}"
+                    ),
+                }
+            )
+        platforms.sort(key=lambda entry: (entry["os"], entry["arch"]))
+
+        windows_bundle = None
+        try:
+            bundle_path = release_manifest.artifact_path(
+                release.version, WINDOWS_BUNDLE_FILENAME
+            )
+        except release_manifest.ManifestError:
+            bundle_path = None
+        if bundle_path is not None and bundle_path.is_file():
+            windows_bundle = {
+                "available": True,
+                "version": release.version,
+                "download_url": f"/downloads/windows-bundle/{release.version}",
+                "sha256": _sha256_file(bundle_path),
+                "size": bundle_path.stat().st_size,
+            }
+
+        release_items.append(
+            {
+                "version": release.version,
+                "published_at": manifest.get("published_at"),
+                "platforms": platforms,
+                "windows_bundle": windows_bundle,
+            }
+        )
+
+    return {
+        "legacy_linux_amd64": {
+            "available": len(missing) == 0,
+            "missing": missing,
+        },
+        "releases": release_items,
+    }
+
+
+@router.get("/downloads/windows-bundle/{version}")
+def download_windows_bundle(version: str) -> FileResponse:
+    if not release_manifest.VERSION_RE.fullmatch(version):
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    try:
+        path = release_manifest.artifact_path(version, WINDOWS_BUNDLE_FILENAME)
+    except release_manifest.ManifestError as exc:
+        raise HTTPException(status_code=404, detail="Artifact not found") from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return FileResponse(
+        path,
+        filename=WINDOWS_BUNDLE_FILENAME,
+        media_type="application/zip",
         headers={"Cache-Control": "no-store"},
     )
 

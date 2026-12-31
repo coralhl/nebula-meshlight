@@ -5,6 +5,59 @@ export interface Page<T> {
   offset: number
 }
 
+export interface PolicyPreviewPeer {
+  id: number
+  name: string
+  ip: string
+}
+
+export interface PolicyPreviewResource {
+  id: number
+  name: string
+  value: string
+}
+
+export interface PolicyPreviewLink {
+  source_peer_id: number
+  source_peer_name: string
+  target_type: 'peer' | 'resource'
+  target_id: number
+  target_name: string
+  via_peer_id?: number | null
+  proto: string
+  ports: string[]
+}
+
+export interface PolicyPreview {
+  mode: 'create' | 'update' | 'delete'
+  source_label: string
+  destination_label: string
+  affected_peers: PolicyPreviewPeer[]
+  resources: PolicyPreviewResource[]
+  added_links: PolicyPreviewLink[]
+  removed_links: PolicyPreviewLink[]
+  total_links_after: number
+}
+
+export interface PolicyInput {
+  name: string
+  description?: string | null
+  enabled?: boolean
+  source_group_id?: number | null
+  destination_type: PolicyDestinationType
+  dest_group_id?: number | null
+  resource_id?: number | null
+  resource_group_id?: number | null
+  proto: PolicyProto
+  ports: string[]
+}
+
+export interface PolicyPreviewRequest {
+  mode: 'create' | 'update' | 'delete'
+  policy_id?: number | null
+  policy?: PolicyInput | null
+}
+
 export type UserRole = 'system_admin' | 'network_admin' | 'viewer'
 
 export interface User {
@@ -344,6 +397,34 @@ export interface AgentReleaseScanResult {
 
 export type AgentRolloutStatus = 'active' | 'paused' | 'completed' | 'rolled_back'
 export type AgentRolloutTargetState = 'pending' | 'updated' | 'failed'
+
+export interface RolloutPreviewCandidate {
+  peer_id: number
+  peer_name: string
+  network_id: number
+  network_name: string | null
+  os: string | null
+  arch: string | null
+  agent_version: string | null
+  already_on_release: boolean
+}
+
+export interface RolloutPreview {
+  release_id: number
+  release_version: string
+  network_id: number | null
+  network_name: string | null
+  group_id: number | null
+  group_name: string | null
+  canary_percent: number
+  candidate_count: number
+  canary_count: number
+  unsupported_count: number
+  previous_release_id: number | null
+  previous_release_version: string | null
+  active_rollout_id: number | null
+  candidates: RolloutPreviewCandidate[]
+}
 
 export interface AgentRolloutTarget {
   peer_id: number

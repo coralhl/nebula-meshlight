@@ -160,6 +160,7 @@ export default function ResourcesPage() {
           <ResourceGroupForm networkId={network.id} onSaved={() => void reload()} />
         </details>
         {(groups.length ?? 0) > 0 ? (
+          <div className="table-wrap">
           <table style={{ marginTop: 14 }}>
             <thead>
               <tr>
@@ -192,6 +193,7 @@ export default function ResourcesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         ) : null}
       </div>
 
