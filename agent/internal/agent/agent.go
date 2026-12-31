@@ -427,7 +427,11 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 		a.updateError = ""
 	}
 	if !a.lastGoodMarked {
-		if err := selfupdate.MarkCurrentHealthy(a.Cfg, a.Version); err == nil {
+		if err := selfupdate.MarkCurrentHealthy(a.Cfg, a.Version); err != nil {
+			if a.Log != nil {
+				a.Log.Debug("last-good state update failed", "error", err)
+			}
+		} else {
 			a.lastGoodMarked = true
 		}
 	}
