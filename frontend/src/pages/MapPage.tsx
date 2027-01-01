@@ -606,152 +606,180 @@ export default function MapPage() {
               </div>
             ) : (
               <>
-                <div className="map-overlay-panel" ref={filtersRef}>
-                  <div className="map-overlay-top">
-                    <button
-                      className="map-filters-toggle"
-                      type="button"
-                      aria-expanded={filtersOpen}
-                      onClick={() => setFiltersOpen((open) => !open)}
-                    >
-                      <span>{t('Фильтры')}</span>
-                      <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
-                    </button>
-                    <div className="map-search-wrap">
-                      <input
-                        ref={searchRef}
-                        type="search"
-                        className="map-peer-search"
-                        aria-label={t('Поиск peer на карте')}
-                        placeholder={t('Найти peer по имени или IP')}
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && searchMatches[0]) {
-                            e.preventDefault()
-                            focusPeer(searchMatches[0].id)
-                          } else if (e.key === 'Escape') {
-                            e.stopPropagation()
-                            if (searchQuery) setSearchQuery('')
-                            else e.currentTarget.blur()
-                          }
-                        }}
-                      />
-                      {normalizedQuery ? (
-                        <div className="map-search-results" role="listbox" aria-label={t('Результаты поиска peer')}>
-                          {searchMatches.length > 0 ? (
-                            searchMatches.slice(0, 8).map((peer) => (
-                              <button
-                                key={peer.id}
-                                type="button"
-                                role="option"
-                                aria-selected={false}
-                                className="map-search-result"
-                                onClick={() => focusPeer(peer.id)}
-                              >
-                                <strong>{peer.name}</strong>
-                                <span className="mono muted small">{peer.ip}</span>
-                              </button>
-                            ))
-                          ) : (
-                            <div className="map-search-empty muted small">{t('Peer не найден')}</div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                  {filtersOpen ? (
-                    <div className="map-filters-dropdown">
-                      <div className="map-filter-group">
-                        <label className="map-chip-toggle">
-                          <input
-                            type="checkbox"
-                            checked={showDiscovery}
-                            onChange={(e) => setShowDiscovery(e.target.checked)}
-                          />
-                          {t('Связи discovery')}
-                        </label>
-                        <label className="map-chip-toggle">
-                          <input
-                            type="checkbox"
-                            checked={showPolicies}
-                            onChange={(e) => setShowPolicies(e.target.checked)}
-                          />
-                          {t('Политики')}
-                        </label>
-                        <label className="map-chip-toggle">
-                          <input
-                            type="checkbox"
-                            checked={showResources}
-                            onChange={(e) => setShowResources(e.target.checked)}
-                          />
-                          {t('Ресурсы')}
-                        </label>
-                        <label className="map-chip-toggle">
-                          <input
-                            type="checkbox"
-                            checked={showRoutes}
-                            onChange={(e) => setShowRoutes(e.target.checked)}
-                          />
-                          {t('Exit-узлы')}
-                        </label>
-                        <label className="map-chip-toggle">
-                          <input
-                            type="checkbox"
-                            checked={showLegend}
-                            onChange={(e) => setShowLegend(e.target.checked)}
-                          />
-                          {t('Легенда')}
-                        </label>
+                <div className="map-left-rail">
+                  <div className="map-overlay-panel" ref={filtersRef}>
+                    <div className="map-overlay-top">
+                      <button
+                        className="map-filters-toggle"
+                        type="button"
+                        aria-expanded={filtersOpen}
+                        onClick={() => setFiltersOpen((open) => !open)}
+                      >
+                        <span>{t('Фильтры')}</span>
+                        <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+                      </button>
+                      <div className="map-search-wrap">
+                        <input
+                          ref={searchRef}
+                          type="search"
+                          className="map-peer-search"
+                          aria-label={t('Поиск peer на карте')}
+                          placeholder={t('Найти peer по имени или IP')}
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && searchMatches[0]) {
+                              e.preventDefault()
+                              focusPeer(searchMatches[0].id)
+                            } else if (e.key === 'Escape') {
+                              e.stopPropagation()
+                              if (searchQuery) setSearchQuery('')
+                              else e.currentTarget.blur()
+                            }
+                          }}
+                        />
+                        {normalizedQuery ? (
+                          <div className="map-search-results" role="listbox" aria-label={t('Результаты поиска peer')}>
+                            {searchMatches.length > 0 ? (
+                              searchMatches.slice(0, 8).map((peer) => (
+                                <button
+                                  key={peer.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={false}
+                                  className="map-search-result"
+                                  onClick={() => focusPeer(peer.id)}
+                                >
+                                  <strong>{peer.name}</strong>
+                                  <span className="mono muted small">{peer.ip}</span>
+                                </button>
+                              ))
+                            ) : (
+                              <div className="map-search-empty muted small">{t('Peer не найден')}</div>
+                            )}
+                          </div>
+                        ) : null}
                       </div>
-                      {showLegend ? (
-                        <span className="legend map-legend">
-                          <span className="legend-dot dot-peer" /> Peer
-                          <span className="legend-dot dot-lighthouse" /> Lighthouse
-                          <span className="legend-dot dot-relay" /> Relay
-                          <span className="legend-item legend-dash" /> Discovery
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-active" />
-                            <span className="legend-core legend-core-reachable" />
-                          </span>{' '}
-                          {t('Агент активен · Nebula доступна')}
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-warn" />
-                            <span className="legend-core legend-core-reachable" />
-                          </span>{' '}
-                          {t('Агент: деградация/простой')}
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-error" />
-                            <span className="legend-core legend-core-reachable" />
-                          </span>{' '}
-                          {t('Агент: ошибка')}
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-offline" />
-                            <span className="legend-core legend-core-unknown" />
-                          </span>{' '}
-                          {t('Агент офлайн')}
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-active" />
-                            <span className="legend-core legend-core-unreachable" />
-                          </span>{' '}
-                          {t('Nebula недоступна')}
-                          <span className="legend-status">
-                            <span className="legend-ring legend-ring-active" />
-                            <span className="legend-core legend-core-unknown" />
-                          </span>{' '}
-                          {t('Nebula: нет данных')}
-                          <span className="legend-item legend-policy legend-policy-confirmed" /> {t('Политика подтверждена')}
-                          <span className="legend-item legend-policy legend-policy-unconfirmed" /> {t('Политика не подтверждена')}
-                          <span className="legend-item legend-policy legend-policy-unknown" /> {t('Политика без данных')}
-                          <span className="legend-item legend-route" /> {t('Маршрут')}
-                        </span>
-                      ) : null}
-                      {showLegend ? (
-                        <p className="map-legend-note muted small" style={{ margin: 0 }}>
-                          {t('Внешнее кольцо индикатора — статус агента, внутренний круг — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.')}
-                        </p>
-                      ) : null}
                     </div>
+                    {filtersOpen ? (
+                      <div className="map-filters-dropdown">
+                        <div className="map-filter-group">
+                          <label className="map-chip-toggle">
+                            <input
+                              type="checkbox"
+                              checked={showDiscovery}
+                              onChange={(e) => setShowDiscovery(e.target.checked)}
+                            />
+                            {t('Связи discovery')}
+                          </label>
+                          <label className="map-chip-toggle">
+                            <input
+                              type="checkbox"
+                              checked={showPolicies}
+                              onChange={(e) => setShowPolicies(e.target.checked)}
+                            />
+                            {t('Политики')}
+                          </label>
+                          <label className="map-chip-toggle">
+                            <input
+                              type="checkbox"
+                              checked={showResources}
+                              onChange={(e) => setShowResources(e.target.checked)}
+                            />
+                            {t('Ресурсы')}
+                          </label>
+                          <label className="map-chip-toggle">
+                            <input
+                              type="checkbox"
+                              checked={showRoutes}
+                              onChange={(e) => setShowRoutes(e.target.checked)}
+                            />
+                            {t('Exit-узлы')}
+                          </label>
+                          <label className="map-chip-toggle">
+                            <input
+                              type="checkbox"
+                              checked={showLegend}
+                              onChange={(e) => setShowLegend(e.target.checked)}
+                            />
+                            {t('Легенда')}
+                          </label>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  {showLegend ? (
+                    <aside className="map-legend-panel" aria-label={t('Легенда')}>
+                      <span className="map-legend-row">
+                        <span className="legend-dot dot-peer" /> Peer
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-dot dot-lighthouse" /> Lighthouse
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-dot dot-relay" /> Relay
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-item legend-dash" /> Discovery
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-active" />
+                          <span className="legend-core legend-core-reachable" />
+                        </span>
+                        {t('Агент активен · Nebula доступна')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-warn" />
+                          <span className="legend-core legend-core-reachable" />
+                        </span>
+                        {t('Агент: деградация/простой')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-error" />
+                          <span className="legend-core legend-core-reachable" />
+                        </span>
+                        {t('Агент: ошибка')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-offline" />
+                          <span className="legend-core legend-core-unknown" />
+                        </span>
+                        {t('Агент офлайн')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-active" />
+                          <span className="legend-core legend-core-unreachable" />
+                        </span>
+                        {t('Nebula недоступна')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-status">
+                          <span className="legend-ring legend-ring-active" />
+                          <span className="legend-core legend-core-unknown" />
+                        </span>
+                        {t('Nebula: нет данных')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-item legend-policy legend-policy-confirmed" /> {t('Политика подтверждена')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-item legend-policy legend-policy-unconfirmed" /> {t('Политика не подтверждена')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-item legend-policy legend-policy-unknown" /> {t('Политика без данных')}
+                      </span>
+                      <span className="map-legend-row">
+                        <span className="legend-item legend-route" /> {t('Маршрут')}
+                      </span>
+                      <p className="map-legend-note muted small">
+                        {t('Внешнее кольцо индикатора — статус агента, внутренний круг — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.')}
+                      </p>
+                    </aside>
                   ) : null}
                 </div>
 
