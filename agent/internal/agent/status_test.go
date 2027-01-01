@@ -21,6 +21,11 @@ func TestStepWritesSafeStatusFile(t *testing.T) {
 			_, _ = w.Write([]byte(stateJSON(hashA)))
 		case "/api/agent/v1/heartbeat":
 			_, _ = w.Write([]byte(`{"state_version":3,"state_hash":"` + hashA + `","has_update":false,"next_poll_seconds":15}`))
+		case "/api/agent/v1/info":
+			if r.Header.Get("Authorization") != "Bearer nbat_token" {
+				t.Errorf("bad info auth: %s", r.Header.Get("Authorization"))
+			}
+			_, _ = w.Write([]byte(`{"network":{"id":1,"name":"office","cidr":"10.50.0.0/16","online":2,"total":3},"certificate":{"status":"active","presence":"active","valid_until":"2027-12-30T14:17:49Z","cert_renew_at":"2027-08-30T22:17:49Z","last_seen":"2027-01-01T17:12:46Z"},"versions":{"nebula_installed":"1.12.0","nebula_latest":"1.13.0","nebula_update_available":true,"agent_installed":"test","agent_latest":"0.9.0","agent_update_available":true,"peer_status":"outdated"}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -68,5 +73,14 @@ func TestStepWritesSafeStatusFile(t *testing.T) {
 	}
 	if snapshot.UpdatedAt == "" || snapshot.Logs == nil {
 		t.Fatalf("expected updated_at and logs: %+v", snapshot)
+	}
+	if snapshot.Network == nil || snapshot.Network.Name != "office" || snapshot.Network.CIDR != "10.50.0.0/16" || snapshot.Network.Online != 2 || snapshot.Network.Total != 3 {
+		t.Fatalf("unexpected network status: %+v", snapshot.Network)
+	}
+	if snapshot.Certificate == nil || snapshot.Certificate.Status != "active" || snapshot.Certificate.ValidUntil == "" || snapshot.Certificate.CertRenewAt == "" || snapshot.Certificate.LastSeen == "" {
+		t.Fatalf("unexpected certificate status: %+v", snapshot.Certificate)
+	}
+	if snapshot.Versions == nil || snapshot.Versions.NebulaInstalled != "1.12.0" || snapshot.Versions.NebulaLatest != "1.13.0" || !snapshot.Versions.NebulaUpdateAvailable || snapshot.Versions.AgentLatest != "0.9.0" || snapshot.Versions.PeerStatus != "outdated" {
+		t.Fatalf("unexpected versions status: %+v", snapshot.Versions)
 	}
 }

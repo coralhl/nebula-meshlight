@@ -93,6 +93,24 @@ def test_api_token_create_use_revoke_and_audit(
     assert client.delete(
         f"/api/v1/api-tokens/{token_id}", headers=step_up
     ).status_code == 403
+    assert client.delete(
+        f"/api/v1/api-tokens/{token_id}/permanent", headers=step_up
+    ).status_code == 403
+    with session_factory() as session:
+        assert session.get(models.ApiToken, token_id) is not None
+    deleted = client.delete(
+        f"/api/v1/api-tokens/{token_id}/permanent", headers=admin
+    )
+    assert deleted.status_code == 204
+    with session_factory() as session:
+        assert session.get(models.ApiToken, token_id) is None
+        event = (
+            session.query(models.AuditEvent)
+            .filter_by(action="api_token.delete")
+            .one()
+        )
+        assert event.details["name"] == "mcp-test"
+    assert all(item["id"] != token_id for item in client.get("/api/v1/api-tokens", headers=admin).json())
 
 
 def test_api_token_role_scope_expiry_and_ownership(
@@ -143,3 +161,6 @@ def test_api_token_role_scope_expiry_and_ownership(
         headers={"Authorization": "Bearer nml_pat_expired"},
     ).status_code == 401
     assert client.get("/api/v1/api-tokens", headers=viewer_headers).status_code == 200
+    assert client.delete(
+        f"/api/v1/api-tokens/{admin_token_id}/permanent", headers=viewer_headers
+    ).status_code == 404

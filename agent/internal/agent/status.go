@@ -54,6 +54,8 @@ func (a *Agent) buildStatus(status, lastError string) Status {
 	if a.Cfg != nil {
 		snapshot.ManagementURL = sanitizeManagementURL(a.Cfg.ManagementURL)
 		snapshot.ServiceMode = a.Cfg.ServiceMode
+		snapshot.LogLevel = a.Cfg.LogLevel
+		snapshot.TokenConfigured = a.Cfg.Token != ""
 	}
 	info := a.Platform
 	if info.OS == "" {
@@ -68,6 +70,32 @@ func (a *Agent) buildStatus(status, lastError string) Status {
 		snapshot.PeerName = a.lastState.Peer.Name
 		snapshot.OverlayIP = a.lastState.Peer.IP
 		snapshot.NetworkID = a.lastState.Peer.NetworkID
+	}
+	if a.instanceInfo != nil {
+		info := a.instanceInfo
+		snapshot.Network = &statusfile.NetworkStatus{
+			ID:     info.Network.ID,
+			Name:   info.Network.Name,
+			CIDR:   info.Network.CIDR,
+			Online: info.Network.Online,
+			Total:  info.Network.Total,
+		}
+		snapshot.Certificate = &statusfile.CertificateStatus{
+			Status:      info.Certificate.Status,
+			Presence:    info.Certificate.Presence,
+			ValidUntil:  info.Certificate.ValidUntil,
+			CertRenewAt: info.Certificate.CertRenewAt,
+			LastSeen:    info.Certificate.LastSeen,
+		}
+		snapshot.Versions = &statusfile.VersionsStatus{
+			NebulaInstalled:       info.Versions.NebulaInstalled,
+			NebulaLatest:          info.Versions.NebulaLatest,
+			NebulaUpdateAvailable: info.Versions.NebulaUpdateAvailable,
+			AgentInstalled:        info.Versions.AgentInstalled,
+			AgentLatest:           info.Versions.AgentLatest,
+			AgentUpdateAvailable:  info.Versions.AgentUpdateAvailable,
+			PeerStatus:            info.Versions.PeerStatus,
+		}
 	}
 	token := ""
 	if a.Cfg != nil {

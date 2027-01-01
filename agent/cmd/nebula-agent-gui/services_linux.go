@@ -10,33 +10,46 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"nebula-meshlight/agent/internal/config"
 )
 
-func detectNebulaServiceState(unit string) (string, error) {
+func serviceUnit(name string, cfg *config.AgentConfig) string {
+	if name == serviceAgent {
+		return "nebula-agent.service"
+	}
+	unit := config.DefaultService
+	if cfg != nil && strings.TrimSpace(cfg.ServiceName) != "" {
+		unit = strings.TrimSpace(cfg.ServiceName)
+	}
+	if strings.Contains(unit, ".") {
+		return unit
+	}
+	return unit + ".service"
+}
+
+func detectServicePhase(unit string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "systemctl", "is-active", unit).CombinedOutput()
 	state := strings.TrimSpace(string(out))
 	if err == nil {
-		if state == "" {
-			return "active", nil
-		}
-		return state, nil
+		return mapSystemdState(state), nil
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		switch state {
-		case "inactive", "failed", "activating", "deactivating", "reloading":
-			return state, nil
+		case "inactive", "failed", "activating", "deactivating", "reloading", "unknown":
+			return mapSystemdState(state), nil
 		}
 	}
 	if state != "" {
-		return "", fmt.Errorf("systemctl is-active: %s", state)
+		return phaseUnknown, fmt.Errorf("systemctl is-active: %s", state)
 	}
-	return "", err
+	return phaseUnknown, err
 }
 
-func controlNebulaService(unit, action string) error {
+func controlService(unit, action string) error {
 	if action != "start" && action != "stop" && action != "restart" {
 		return fmt.Errorf("unsupported service action %q", action)
 	}
@@ -52,8 +65,8 @@ func controlNebulaService(unit, action string) error {
 	return runServiceCommand(ctx, pkexec, "systemctl", action, unit)
 }
 
-func restartAgentService() error {
-	return controlNebulaService("nebula-agent.service", "restart")
+func restartAgentService(cfg *config.AgentConfig) error {
+	return controlService(serviceUnit(serviceAgent, cfg), "restart")
 }
 
 func runServiceCommand(ctx context.Context, name string, args ...string) error {

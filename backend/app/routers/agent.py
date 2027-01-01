@@ -76,6 +76,14 @@ def agent_updates(
     )
 
 
+@router.get("/info", response_model=schemas.AgentInfoResponse)
+def agent_info(
+    peer: models.Node = Depends(get_current_agent),
+    db: Session = Depends(get_db),
+):
+    return crud.agent.get_info(db, peer)
+
+
 @router.get("/state", response_model=schemas.AgentStateResponse)
 def get_state(
     response: Response,

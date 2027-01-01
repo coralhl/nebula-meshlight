@@ -118,7 +118,7 @@ func cleanLine(value string) string {
 func (l *Logger) format(level, msg string, args ...interface{}) string {
 	var b strings.Builder
 	b.WriteString("time=")
-	b.WriteString(time.Now().UTC().Format(time.RFC3339))
+	b.WriteString(time.Now().Format(time.RFC3339))
 	b.WriteString(" level=")
 	b.WriteString(level)
 	b.WriteString(" msg=")

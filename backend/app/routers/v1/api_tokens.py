@@ -41,6 +41,24 @@ def create_api_token(
     return schemas.ApiTokenSecretOut(**base, token=raw)
 
 
+@router.delete("/{token_id}/permanent", status_code=status.HTTP_204_NO_CONTENT)
+def delete_api_token(
+    token_id: int,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(require_step_up_user),
+):
+    name = crud.api_tokens.delete_token(db, user.id, token_id)
+    crud.audit.record_event(
+        db,
+        user=user,
+        action="api_token.delete",
+        object_type="api_token",
+        object_id=token_id,
+        details={"name": name},
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.delete("/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_api_token(
     token_id: int,

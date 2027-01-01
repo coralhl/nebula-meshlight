@@ -130,6 +130,24 @@ export default function SecurityPage() {
     }
   }
 
+  async function onDeleteToken(id: number, name: string) {
+    if (!window.confirm(t('Удалить API-токен «{name}» навсегда?', { name }))) return
+    setActionError(null)
+    setNotice(null)
+    setTokenStatus(null)
+    setBusy(true)
+    try {
+      const stepUpToken = await requestStepUp()
+      await api.deleteApiToken(id, stepUpToken)
+      setTokenStatus(t('API-токен {name} удалён', { name }))
+      await reloadTokens()
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function copyToken() {
     if (!createdToken) return
     try {
@@ -341,7 +359,16 @@ export default function SecurityPage() {
                         >
                           {t('Отозвать')}
                         </button>
-                      ) : null}
+                      ) : (
+                        <button
+                          className="btn btn-sm btn-danger"
+                          type="button"
+                          onClick={() => void onDeleteToken(token.id, token.name)}
+                          disabled={busy}
+                        >
+                          {t('Удалить навсегда')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

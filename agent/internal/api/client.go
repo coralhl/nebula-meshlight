@@ -152,6 +152,42 @@ type HeartbeatRequest struct {
 	PeerReachability       map[string]bool    `json:"peer_reachability,omitempty"`
 }
 
+// InstanceNetworkInfo is the non-secret network summary from the control plane.
+type InstanceNetworkInfo struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	CIDR   string `json:"cidr"`
+	Online int    `json:"online"`
+	Total  int    `json:"total"`
+}
+
+// InstanceCertificateInfo is the non-secret peer certificate summary.
+type InstanceCertificateInfo struct {
+	Status      string `json:"status"`
+	Presence    string `json:"presence"`
+	ValidUntil  string `json:"valid_until"`
+	CertRenewAt string `json:"cert_renew_at"`
+	LastSeen    string `json:"last_seen"`
+}
+
+// InstanceVersionsInfo is the non-secret version and update summary.
+type InstanceVersionsInfo struct {
+	NebulaInstalled       string `json:"nebula_installed"`
+	NebulaLatest          string `json:"nebula_latest"`
+	NebulaUpdateAvailable bool   `json:"nebula_update_available"`
+	AgentInstalled        string `json:"agent_installed"`
+	AgentLatest           string `json:"agent_latest"`
+	AgentUpdateAvailable  bool   `json:"agent_update_available"`
+	PeerStatus            string `json:"peer_status"`
+}
+
+// InstanceInfo is returned by GET /api/agent/v1/info.
+type InstanceInfo struct {
+	Network     InstanceNetworkInfo     `json:"network"`
+	Certificate InstanceCertificateInfo `json:"certificate"`
+	Versions    InstanceVersionsInfo    `json:"versions"`
+}
+
 // AgentUpdateInfo describes the latest agent binary available on the server.
 type AgentUpdateInfo struct {
 	Version           string `json:"version"`
@@ -261,6 +297,24 @@ func (c *Client) GetState(ctx context.Context, token, ifNoneMatch string) (state
 		return nil, false, etag, err
 	}
 	return out, false, etag, nil
+}
+
+// GetInstanceInfo returns non-secret network, certificate and version info for
+// the authenticated peer. The GUI reads it from status.json instead of holding
+// a user API token.
+func (c *Client) GetInstanceInfo(ctx context.Context, token string) (*InstanceInfo, error) {
+	resp, data, err := c.doJSON(ctx, http.MethodGet, "/api/agent/v1/info", token, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, apiError(resp, data)
+	}
+	out := &InstanceInfo{}
+	if err := json.Unmarshal(data, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetUpdateInfo returns version and checksum of the latest agent binary.

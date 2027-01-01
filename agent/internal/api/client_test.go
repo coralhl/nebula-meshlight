@@ -53,6 +53,11 @@ func TestClientEnrollStateHeartbeat(t *testing.T) {
 			}
 			heartbeatStateVersion = req.AppliedStateVersion
 			_, _ = w.Write([]byte(`{"state_version":2,"state_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","has_update":false,"next_poll_seconds":15}`))
+		case "/api/agent/v1/info":
+			if r.Header.Get("Authorization") != "Bearer nbat_secret" {
+				t.Errorf("bad info auth header: %s", r.Header.Get("Authorization"))
+			}
+			_, _ = w.Write([]byte(`{"network":{"id":1,"name":"office","cidr":"10.50.0.0/16","online":1,"total":2},"certificate":{"status":"active","presence":"active","valid_until":"2027-12-30T14:17:49Z","cert_renew_at":"2027-08-30T22:17:49Z","last_seen":"2027-01-01T17:12:46Z"},"versions":{"nebula_installed":"1.12.0","nebula_latest":"1.13.0","nebula_update_available":true,"agent_installed":"0.1.0","agent_latest":"0.2.0","agent_update_available":true,"peer_status":"outdated"}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -101,6 +106,16 @@ func TestClientEnrollStateHeartbeat(t *testing.T) {
 	}
 	if hb.NextPollSeconds != 15 || heartbeatStateVersion != 2 {
 		t.Fatalf("unexpected heartbeat response: %+v reqVersion=%d", hb, heartbeatStateVersion)
+	}
+	info, err := client.GetInstanceInfo(ctx, "nbat_secret")
+	if err != nil {
+		t.Fatalf("instance info: %v", err)
+	}
+	if info.Network.Name != "office" || info.Network.CIDR != "10.50.0.0/16" || info.Network.Online != 1 || info.Network.Total != 2 {
+		t.Fatalf("unexpected info network: %+v", info.Network)
+	}
+	if info.Certificate.ValidUntil != "2027-12-30T14:17:49Z" || info.Versions.NebulaLatest != "1.13.0" || info.Versions.PeerStatus != "outdated" {
+		t.Fatalf("unexpected instance info: %+v", info)
 	}
 }
 

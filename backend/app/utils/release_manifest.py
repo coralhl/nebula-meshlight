@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RELEASE_PUBLIC_KEY = "HbRVDlVZ2B9OCmNHy6tX8+QI8KR9787QUmgpoL7cEIE="
 MANIFEST_SCHEMA = 1
+MANIFEST_SCHEMA_WITH_GUI = 2
+MANIFEST_SCHEMAS = (MANIFEST_SCHEMA, MANIFEST_SCHEMA_WITH_GUI)
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -40,28 +42,17 @@ def manifest_sha256(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _validate_manifest(data: object) -> dict:
-    if not isinstance(data, dict):
-        raise ManifestError("manifest must be a JSON object")
-    if data.get("schema") != MANIFEST_SCHEMA:
-        raise ManifestError(f"unsupported manifest schema: {data.get('schema')!r}")
-    version = data.get("version")
-    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
-        raise ManifestError("manifest version is invalid")
-    published_at = data.get("published_at")
-    if published_at is not None:
-        if not isinstance(published_at, str):
-            raise ManifestError("published_at must be a string")
-        try:
-            datetime.fromisoformat(published_at.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise ManifestError("published_at is not a valid timestamp") from exc
-    artifacts = data.get("artifacts")
-    if not isinstance(artifacts, list) or not artifacts:
-        raise ManifestError("manifest must contain a non-empty artifacts list")
+def _validate_artifacts(
+    artifacts: object,
+    *,
+    kind: str,
+    seen_filenames: set[str],
+    allow_empty: bool = False,
+) -> list[dict]:
+    if not isinstance(artifacts, list) or (not allow_empty and not artifacts):
+        raise ManifestError(f"manifest must contain a non-empty {kind} list")
     seen_platforms: set[tuple[str, str]] = set()
-    seen_filenames: set[str] = set()
-    clean_artifacts: list[dict] = []
+    clean: list[dict] = []
     for item in artifacts:
         if not isinstance(item, dict):
             raise ManifestError("artifact entry must be an object")
@@ -82,12 +73,12 @@ def _validate_manifest(data: object) -> dict:
             raise ManifestError("artifact size must be a positive integer")
         platform = (os_name, arch)
         if platform in seen_platforms:
-            raise ManifestError(f"duplicate artifact platform: {os_name}/{arch}")
+            raise ManifestError(f"duplicate {kind} platform: {os_name}/{arch}")
         if filename in seen_filenames:
             raise ManifestError(f"duplicate artifact filename: {filename}")
         seen_platforms.add(platform)
         seen_filenames.add(filename)
-        clean_artifacts.append(
+        clean.append(
             {
                 "os": os_name,
                 "arch": arch,
@@ -96,12 +87,47 @@ def _validate_manifest(data: object) -> dict:
                 "size": size,
             }
         )
-    return {
-        "schema": MANIFEST_SCHEMA,
+    return clean
+
+
+def _validate_manifest(data: object) -> dict:
+    if not isinstance(data, dict):
+        raise ManifestError("manifest must be a JSON object")
+    schema = data.get("schema")
+    if schema not in MANIFEST_SCHEMAS:
+        raise ManifestError(f"unsupported manifest schema: {schema!r}")
+    version = data.get("version")
+    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+        raise ManifestError("manifest version is invalid")
+    published_at = data.get("published_at")
+    if published_at is not None:
+        if not isinstance(published_at, str):
+            raise ManifestError("published_at must be a string")
+        try:
+            datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ManifestError("published_at is not a valid timestamp") from exc
+    seen_filenames: set[str] = set()
+    clean_artifacts = _validate_artifacts(
+        data.get("artifacts"), kind="artifacts", seen_filenames=seen_filenames
+    )
+    clean_gui: list[dict] = []
+    if schema == MANIFEST_SCHEMA_WITH_GUI:
+        clean_gui = _validate_artifacts(
+            data.get("gui_artifacts"),
+            kind="gui_artifacts",
+            seen_filenames=seen_filenames,
+            allow_empty=True,
+        )
+    result = {
+        "schema": schema,
         "version": version,
         "published_at": published_at,
         "artifacts": clean_artifacts,
     }
+    if schema == MANIFEST_SCHEMA_WITH_GUI:
+        result["gui_artifacts"] = clean_gui
+    return result
 
 
 def parse_manifest(raw: str) -> dict:
@@ -149,7 +175,7 @@ def artifact_path(version: str, filename: str) -> Path:
 
 def verify_release_files(manifest: dict) -> None:
     version = manifest["version"]
-    for artifact in manifest["artifacts"]:
+    for artifact in [*manifest["artifacts"], *manifest.get("gui_artifacts", [])]:
         path = artifact_path(version, artifact["filename"])
         if not path.is_file():
             raise ManifestError(
@@ -214,6 +240,15 @@ def artifact_for_platform(manifest: dict, os_name: str | None, arch: str | None)
     if not os_name or not arch:
         return None
     for artifact in manifest.get("artifacts", []):
+        if artifact.get("os") == os_name and artifact.get("arch") == arch:
+            return artifact
+    return None
+
+
+def gui_artifact_for_platform(manifest: dict, os_name: str | None, arch: str | None) -> dict | None:
+    if not os_name or not arch:
+        return None
+    for artifact in manifest.get("gui_artifacts", []):
         if artifact.get("os") == os_name and artifact.get("arch") == arch:
             return artifact
     return None

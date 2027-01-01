@@ -5,6 +5,8 @@ import json
 import re
 import shutil
 import subprocess
+import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -17,6 +19,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 AGENT_BIN = PROJECT_ROOT / "bin" / "nebula-agent"
 VERSION_RE = re.compile(r"(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?)")
 GITHUB_LATEST_URL = "https://api.github.com/repos/slackhq/nebula/releases/latest"
+GITHUB_CACHE_TTL_SECONDS = 300
+INSTANCE_VERSIONS_TTL_SECONDS = 60
+_github_cache_lock = threading.Lock()
+_github_cache: dict[str, object] = {"at": 0.0, "value": (None, None)}
+_versions_cache_lock = threading.Lock()
+_versions_cache: dict[str, object] = {"at": 0.0, "value": None}
 
 
 def _sha256(path: Path) -> str:
@@ -82,8 +90,7 @@ def is_newer(latest: str | None, current: str | None) -> bool:
     return latest_parts > current_parts
 
 
-def fetch_latest_nebula_release() -> tuple[str | None, str | None]:
-    """Return (latest_version, error) from GitHub releases."""
+def _fetch_latest_nebula_release_uncached() -> tuple[str | None, str | None]:
     if not shutil.which("curl") and not GITHUB_LATEST_URL:
         return None, "update check is not configured"
     try:
@@ -101,8 +108,66 @@ def fetch_latest_nebula_release() -> tuple[str | None, str | None]:
         return None, str(exc)
 
 
+def fetch_latest_nebula_release() -> tuple[str | None, str | None]:
+    """Return cached (latest_version, error) from GitHub releases."""
+    now = time.monotonic()
+    with _github_cache_lock:
+        cached_at = float(_github_cache["at"])
+        if cached_at and now - cached_at < GITHUB_CACHE_TTL_SECONDS:
+            return _github_cache["value"]  # type: ignore[return-value]
+    value = _fetch_latest_nebula_release_uncached()
+    with _github_cache_lock:
+        _github_cache["at"] = time.monotonic()
+        _github_cache["value"] = value
+    return value
+
+
 def get_agent_binary_info() -> dict:
     return _binary_info(AGENT_BIN, ["version"], "nebula-agent")
+
+
+def _base_instance_versions() -> dict:
+    now = time.monotonic()
+    with _versions_cache_lock:
+        cached_at = float(_versions_cache["at"])
+        if cached_at and now - cached_at < INSTANCE_VERSIONS_TTL_SECONDS:
+            return _versions_cache["value"]  # type: ignore[return-value]
+    nebula = _binary_info(
+        Path(nebula_utils.NEBULA_BIN), ["-version"], "nebula"
+    )
+    latest_nebula, _ = fetch_latest_nebula_release()
+    nebula_installed = nebula.get("installed")
+    agent_latest = get_agent_binary_info().get("installed")
+    value = {
+        "nebula_installed": nebula_installed,
+        "nebula_latest": latest_nebula,
+        "nebula_update_available": is_newer(latest_nebula, nebula_installed),
+        "agent_latest": agent_latest,
+    }
+    with _versions_cache_lock:
+        _versions_cache["at"] = time.monotonic()
+        _versions_cache["value"] = value
+    return value
+
+
+def get_instance_versions(peer_agent_version: str | None) -> dict:
+    base = dict(_base_instance_versions())
+    agent_installed = peer_agent_version
+    agent_latest = base.pop("agent_latest")
+    agent_update = is_newer(agent_latest, agent_installed)
+    if not agent_installed or not agent_latest:
+        peer_status = "unknown"
+    elif agent_update:
+        peer_status = "outdated"
+    else:
+        peer_status = "up_to_date"
+    return {
+        **base,
+        "agent_installed": agent_installed,
+        "agent_latest": agent_latest,
+        "agent_update_available": agent_update,
+        "peer_status": peer_status,
+    }
 
 
 def get_updates(db: Session, network_id: int | None = None) -> dict:

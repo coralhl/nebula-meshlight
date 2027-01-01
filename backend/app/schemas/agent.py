@@ -2,6 +2,7 @@
 
 import math
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -304,12 +305,48 @@ class HeartbeatResponse(SchemaModel):
         return _validate_state_hash(value)
 
 
+class AgentNetworkInfo(SchemaModel):
+    id: int
+    name: str
+    cidr: str
+    online: int
+    total: int
+
+
+class AgentCertificateInfo(SchemaModel):
+    status: str
+    presence: str
+    valid_until: datetime | None = None
+    cert_renew_at: datetime | None = None
+    last_seen: datetime | None = None
+
+
+class AgentVersionsInfo(SchemaModel):
+    nebula_installed: str | None = None
+    nebula_latest: str | None = None
+    nebula_update_available: bool = False
+    agent_installed: str | None = None
+    agent_latest: str | None = None
+    agent_update_available: bool = False
+    peer_status: str | None = None
+
+
+class AgentInfoResponse(SchemaModel):
+    network: AgentNetworkInfo
+    certificate: AgentCertificateInfo
+    versions: AgentVersionsInfo
+
+
 class StatusOk(SchemaModel):
     status: Literal["ok"] = "ok"
 
 
 __all__ = [
+    "AgentCertificateInfo",
+    "AgentInfoResponse",
+    "AgentNetworkInfo",
     "AgentStateResponse",
+    "AgentVersionsInfo",
     "DnsRecordState",
     "DnsState",
     "EnrollRequest",

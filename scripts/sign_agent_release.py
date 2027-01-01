@@ -17,6 +17,9 @@ VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 ARTIFACT_RE = re.compile(
     r"^nebula-agent-(linux|windows|darwin)-(amd64|arm64|386|arm)(?:\.exe)?$"
 )
+GUI_ARTIFACT_RE = re.compile(
+    r"^nebula-agent-gui-(linux|windows|darwin)-(amd64|arm64|386|arm)(?:\.exe)?$"
+)
 
 
 def load_private_key(key_file: str | None) -> Ed25519PrivateKey:
@@ -55,23 +58,28 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     artifacts = []
+    gui_artifacts = []
     for path in sorted(dist.iterdir()):
         if not path.is_file():
             continue
         match = ARTIFACT_RE.fullmatch(path.name)
-        if not match:
+        gui_match = GUI_ARTIFACT_RE.fullmatch(path.name)
+        if not match and not gui_match:
             continue
-        os_name, arch = match.group(1), match.group(2)
+        chosen = match or gui_match
+        os_name, arch = chosen.group(1), chosen.group(2)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        artifacts.append(
-            {
-                "os": os_name,
-                "arch": arch,
-                "filename": path.name,
-                "sha256": digest,
-                "size": path.stat().st_size,
-            }
-        )
+        entry = {
+            "os": os_name,
+            "arch": arch,
+            "filename": path.name,
+            "sha256": digest,
+            "size": path.stat().st_size,
+        }
+        if gui_match:
+            gui_artifacts.append(entry)
+        else:
+            artifacts.append(entry)
     if not artifacts:
         raise SystemExit(f"No nebula-agent-* artifacts found in {dist}")
 
@@ -80,18 +88,23 @@ def main() -> int:
     if not published_at:
         published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = {
-        "schema": 1,
+        "schema": 2 if gui_artifacts else 1,
         "version": args.version,
         "published_at": published_at,
         "artifacts": artifacts,
     }
+    if gui_artifacts:
+        manifest["gui_artifacts"] = gui_artifacts
     raw = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = base64.b64encode(private.sign(raw)).decode("ascii")
     manifest_path = output_dir / "manifest.json"
     signature_path = output_dir / "manifest.json.signature"
     manifest_path.write_bytes(raw)
     signature_path.write_text(signature + "\n", encoding="utf-8")
-    print(f"Signed manifest for {args.version}: {len(artifacts)} artifact(s)")
+    print(
+        f"Signed manifest for {args.version}: {len(artifacts)} artifact(s), "
+        f"{len(gui_artifacts)} GUI artifact(s)"
+    )
     print(f"manifest sha256: {hashlib.sha256(raw).hexdigest()}")
     print(f"wrote {manifest_path} and {signature_path}")
     return 0

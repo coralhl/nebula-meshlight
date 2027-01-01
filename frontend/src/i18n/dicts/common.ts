@@ -75,6 +75,8 @@ const dict: Record<string, string> = {
   'Последнее использование': 'Last used',
   'API-токен {name} отозван': 'API token {name} revoked',
   'Отозвать API-токен «{name}»?': 'Revoke API token "{name}"?',
+  'Удалить API-токен «{name}» навсегда?': 'Permanently delete API token "{name}"?',
+  'API-токен {name} удалён': 'API token {name} deleted',
   'Токен скопирован': 'Token copied',
   'API-токенов пока нет.': 'No API tokens yet.',
   'Удалить навсегда': 'Delete permanently',

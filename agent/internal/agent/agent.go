@@ -49,6 +49,9 @@ type Agent struct {
 
 	StatusPath   string
 	statusWarned bool
+	instanceInfo *api.InstanceInfo
+	lastInfoAt   time.Time
+	InfoInterval time.Duration
 
 	// UpdateApplier is injectable for tests; nil uses signed selfupdate.
 	UpdateApplier       func(context.Context, *config.AgentConfig, string, *api.AgentUpdateInfo) error
@@ -213,6 +216,28 @@ func (a *Agent) recordAppliedFiles(desired *api.State) {
 	}
 }
 
+func (a *Agent) maybeFetchInstanceInfo(ctx context.Context) {
+	if a == nil || a.Client == nil || a.Cfg == nil || a.Cfg.Token == "" {
+		return
+	}
+	interval := a.InfoInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	if !a.lastInfoAt.IsZero() && time.Since(a.lastInfoAt) < interval {
+		return
+	}
+	a.lastInfoAt = time.Now()
+	info, err := a.Client.GetInstanceInfo(ctx, a.Cfg.Token)
+	if err != nil {
+		if a.Log != nil {
+			a.Log.Debug("instance info fetch failed", "error", err)
+		}
+		return
+	}
+	a.instanceInfo = info
+}
+
 func (a *Agent) maybeProbe(ctx context.Context) {
 	if a.lastState == nil || len(a.lastState.ProbeTargets) == 0 {
 		a.probeResults = nil
@@ -367,6 +392,7 @@ func (a *Agent) Step(ctx context.Context) (time.Duration, error) {
 	}
 
 	a.maybeProbe(ctx)
+	a.maybeFetchInstanceInfo(ctx)
 
 	hash := a.Applied.StateHash
 	if hash == "" {

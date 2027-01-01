@@ -1,7 +1,11 @@
 """Pydantic schemas for the v1 admin API and agent API."""
 
 from .agent import (
+    AgentCertificateInfo,
+    AgentInfoResponse,
+    AgentNetworkInfo,
     AgentStateResponse,
+    AgentVersionsInfo,
     DnsRecordState,
     DnsState,
     EnrollRequest,

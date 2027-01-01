@@ -234,6 +234,11 @@ export const api = {
     }),
   revokeApiToken: (id: number, stepUpToken?: string) =>
     request<void>(`/v1/api-tokens/${id}`, { method: 'DELETE', stepUpToken }),
+  deleteApiToken: (id: number, stepUpToken?: string) =>
+    request<void>(`/v1/api-tokens/${id}/permanent`, {
+      method: 'DELETE',
+      stepUpToken,
+    }),
 
   backupStatus: () => request<BackupStatus>('/v1/backup/status'),
   exportBackup,

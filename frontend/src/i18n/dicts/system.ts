@@ -41,6 +41,7 @@ const dict: Record<string, string> = {
   'Обнаружен drift': 'Configuration drift detected',
   'API-токен создан': 'API token created',
   'API-токен отозван': 'API token revoked',
+  'API-токен удалён': 'API token deleted',
   'Бэкап экспортирован': 'Backup exported',
   'Бэкап импортирован': 'Backup imported',
   'Приглашение создано': 'Invitation created',

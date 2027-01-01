@@ -78,6 +78,23 @@ def revoke_token(db: Session, user_id: int, token_id: int) -> None:
         db.commit()
 
 
+def delete_token(db: Session, user_id: int, token_id: int) -> str:
+    token = (
+        db.query(models.ApiToken)
+        .filter(
+            models.ApiToken.id == token_id,
+            models.ApiToken.user_id == user_id,
+        )
+        .first()
+    )
+    if not token:
+        raise ApiError(404, "api_token_not_found", "API token not found")
+    name = token.name
+    db.delete(token)
+    db.commit()
+    return name
+
+
 def authenticate_token(
     db: Session, raw_token: str
 ) -> models.User | None:

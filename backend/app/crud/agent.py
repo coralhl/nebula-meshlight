@@ -16,6 +16,7 @@ from app.crud.certs import (
 from app.crud.rollouts import get_agent_update_info, reconcile_heartbeat
 from app.crud.settings import get_settings
 from app.crud.state import compile_desired_state
+from app.crud.updates import get_instance_versions
 from app.errors import ApiError
 from app.utils.tokens import generate_agent_token, hash_token
 
@@ -181,6 +182,38 @@ def enroll(
     db.refresh(network)
     state = compile_desired_state(db, network, peer)
     return peer, raw_token, state
+
+
+def get_info(db: Session, peer: models.Node) -> schemas.AgentInfoResponse:
+    network = db.get(models.Network, peer.network_id)
+    if network is None:
+        raise ApiError(400, "network_not_found", "Network not found")
+    peers = (
+        db.query(models.Node)
+        .filter(
+            models.Node.network_id == peer.network_id,
+            models.Node.status != "revoked",
+        )
+        .all()
+    )
+    versions = get_instance_versions(peer.agent_version)
+    return schemas.AgentInfoResponse(
+        network=schemas.AgentNetworkInfo(
+            id=network.id,
+            name=network.name,
+            cidr=network.cidr,
+            online=sum(1 for item in peers if item.online),
+            total=len(peers),
+        ),
+        certificate=schemas.AgentCertificateInfo(
+            status=peer.status,
+            presence=peer.presence,
+            valid_until=peer.valid_until,
+            cert_renew_at=peer.cert_renew_at,
+            last_seen=peer.last_seen,
+        ),
+        versions=schemas.AgentVersionsInfo(**versions),
+    )
 
 
 def get_state(

@@ -1,5 +1,7 @@
 """Tests for binary version/update checks."""
 
+from datetime import datetime, timedelta, timezone
+
 from app import models
 from app.crud.updates import is_newer, parse_version
 from app.utils.tokens import hash_token
@@ -130,4 +132,90 @@ def test_agent_updates_endpoint(client, session_factory, monkeypatch):
     assert body["download_url"] == "/downloads/nebula-agent"
 
     unauthorized = client.get("/api/agent/v1/updates")
+    assert unauthorized.status_code == 401
+
+
+def test_agent_info_endpoint_uses_agent_token(
+    client, session_factory, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.crud.agent.get_instance_versions",
+        lambda version: {
+            "nebula_installed": "1.12.0",
+            "nebula_latest": "1.13.0",
+            "nebula_update_available": True,
+            "agent_installed": version,
+            "agent_latest": "0.9.0",
+            "agent_update_available": True,
+            "peer_status": "outdated",
+        },
+    )
+    now = datetime.now(timezone.utc)
+    with session_factory() as session:
+        ca = models.CA(
+            name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp"
+        )
+        session.add(ca)
+        session.flush()
+        network = models.Network(
+            name="office", cidr="10.50.0.0/16", ca_id=ca.id
+        )
+        session.add(network)
+        session.flush()
+        session.add(
+            models.Node(
+                name="hpha",
+                ip="10.50.0.2",
+                dns_name="hpha",
+                network_id=network.id,
+                status="active",
+                valid_until=now + timedelta(days=30),
+                cert_renew_at=now + timedelta(days=10),
+                last_seen=now,
+                agent_version="0.8.0",
+                agent_token_hash=hash_token("nbat_info_test"),
+            )
+        )
+        session.add(
+            models.Node(
+                name="other",
+                ip="10.50.0.3",
+                dns_name="other",
+                network_id=network.id,
+                status="active",
+                last_seen=now,
+            )
+        )
+        session.commit()
+        network_id = network.id
+
+    resp = client.get(
+        "/api/agent/v1/info",
+        headers={"Authorization": "Bearer nbat_info_test"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["network"] == {
+        "id": network_id,
+        "name": "office",
+        "cidr": "10.50.0.0/16",
+        "online": 2,
+        "total": 2,
+    }
+    assert body["certificate"]["status"] == "active"
+    assert body["certificate"]["presence"] == "active"
+    assert body["certificate"]["valid_until"]
+    assert body["certificate"]["cert_renew_at"]
+    assert body["certificate"]["last_seen"]
+    assert body["versions"] == {
+        "nebula_installed": "1.12.0",
+        "nebula_latest": "1.13.0",
+        "nebula_update_available": True,
+        "agent_installed": "0.8.0",
+        "agent_latest": "0.9.0",
+        "agent_update_available": True,
+        "peer_status": "outdated",
+    }
+
+    unauthorized = client.get("/api/agent/v1/info")
     assert unauthorized.status_code == 401

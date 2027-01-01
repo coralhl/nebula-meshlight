@@ -54,6 +54,7 @@ function actionLabel(action: string, t: TFunction): string {
     'setup.create_admin': t('Создан администратор'),
     'api_token.create': t('API-токен создан'),
     'api_token.revoke': t('API-токен отозван'),
+    'api_token.delete': t('API-токен удалён'),
     'backup.export': t('Бэкап экспортирован'),
     'backup.import': t('Бэкап импортирован'),
     'invitation.create': t('Приглашение создано'),

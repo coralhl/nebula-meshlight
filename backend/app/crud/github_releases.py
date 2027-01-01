@@ -260,7 +260,10 @@ def download_github_release(
             "release_version_mismatch",
             f"Release tag {tag} does not match manifest version {version}",
         )
-    artifact_names = [artifact["filename"] for artifact in manifest["artifacts"]]
+    artifact_names = [
+        artifact["filename"]
+        for artifact in [*manifest["artifacts"], *manifest.get("gui_artifacts", [])]
+    ]
     missing = [name for name in artifact_names if name not in assets]
     if missing:
         raise ApiError(
@@ -313,7 +316,7 @@ def download_github_release(
         tmp_version.mkdir(parents=True)
         (tmp_version / MANIFEST_FILENAME).write_text(manifest_raw, encoding="utf-8")
         (tmp_version / SIGNATURE_FILENAME).write_text(signature + "\n", encoding="utf-8")
-        for artifact in manifest["artifacts"]:
+        for artifact in [*manifest["artifacts"], *manifest.get("gui_artifacts", [])]:
             filename = artifact["filename"]
             destination = tmp_version / filename
             _download_file(
