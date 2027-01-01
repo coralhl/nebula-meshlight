@@ -16,9 +16,11 @@ import {
   Loading,
   Modal,
   NoNetwork,
+  agentStateBadgeClass,
+  agentStateLabel,
   formatDate,
-  presenceBadgeClass,
-  presenceLabel,
+  hostStateBadgeClass,
+  hostStateLabel,
   useAsync,
 } from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
@@ -42,7 +44,6 @@ function formatShortDate(value: string | null | undefined): string {
 }
 
 function peerStatusLabel(peer: Peer, t: (key: string) => string): string {
-  if (peer.status === 'active') return presenceLabel(peer.presence, t)
   if (peer.status === 'disabled') return t('Отключён')
   if (peer.status === 'revoked') return t('Отозван')
   if (peer.status === 'pending') return t('Ожидает')
@@ -50,7 +51,6 @@ function peerStatusLabel(peer: Peer, t: (key: string) => string): string {
 }
 
 function peerStatusTone(peer: Peer): string {
-  if (peer.status === 'active') return presenceBadgeClass(peer.presence)
   if (peer.status === 'pending') return 'warn'
   return 'off'
 }
@@ -410,7 +410,7 @@ export default function PeersPage() {
                   <th>IP</th>
                   <th>{t('Группы')}</th>
                   <th>{t('Роли')}</th>
-                  <th>{t('Статус')}</th>
+                  <th>{t('Агент / сеть')}</th>
                   <th>{t('Последняя активность')}</th>
                   <th>{t('Сертификат')}</th>
                   <th />
@@ -458,9 +458,26 @@ export default function PeersPage() {
                       {!peer.is_lighthouse && !peer.is_relay ? '—' : null}
                     </td>
                     <td>
-                      <span className={`badge badge-${peerStatusTone(peer)}`}>
-                        {peerStatusLabel(peer, t)}
-                      </span>
+                      {peer.status === 'active' ? (
+                        <>
+                          <span
+                            className={`badge ${agentStateBadgeClass(
+                              peer.agent_state ?? peer.presence,
+                            )}`}
+                          >
+                            {`${t('Агент')}: ${agentStateLabel(peer.agent_state ?? peer.presence, t)}`}
+                          </span>
+                          <span
+                            className={`badge ${hostStateBadgeClass(peer.host_state ?? 'unknown')}`}
+                          >
+                            {`${t('Сеть Nebula')}: ${hostStateLabel(peer.host_state ?? 'unknown', t)}`}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={`badge badge-${peerStatusTone(peer)}`}>
+                          {peerStatusLabel(peer, t)}
+                        </span>
+                      )}
                       {peer.os ? (
                         <div
                           className="muted small mono"

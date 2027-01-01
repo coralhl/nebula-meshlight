@@ -161,6 +161,15 @@ export interface Peer {
   last_seen: string | null
   online: boolean
   presence: 'active' | 'idle' | 'offline' | 're-enroll' | 'unknown'
+  agent_state:
+    | 'active'
+    | 'idle'
+    | 'offline'
+    | 're-enroll'
+    | 'unknown'
+    | 'error'
+    | 'degraded'
+  host_state: 'reachable' | 'unreachable' | 'unknown'
   checkin_interval_seconds: number | null
   lighthouse_reachable: boolean | null
   lighthouse_checked_at: string | null

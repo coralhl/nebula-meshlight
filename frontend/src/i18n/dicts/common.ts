@@ -213,5 +213,21 @@ const dict: Record<string, string> = {
   "Сбросить фильтры": "Reset filters",
   "Ресурс": "Resource",
   "ресурс": "resource",
+  'деградация': 'degraded',
+  'Сеть Nebula': 'Nebula network',
+  'Агент / сеть': 'Agent / network',
+  '{online} агентов активно из {total}': '{online} agents active out of {total}',
+  'Агент активен': 'Agent active',
+  'Сеть доступна': 'Network reachable',
+  'Сеть недоступна': 'Network unreachable',
+  'Политика подтверждена': 'Policy confirmed',
+  'Политика не подтверждена': 'Policy unconfirmed',
+  'Политика без данных': 'Policy unknown',
+  'Точка сверху — доступность агента, точка снизу — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.':
+    'Top dot shows agent availability, bottom dot shows host reachability in the Nebula network. Policy edge color and dash show whether connectivity is confirmed.',
+  'Удалить скачанный релиз {version} с хоста?': 'Delete downloaded release {version} from host?',
+  'Релиз {version} удалён с хоста': 'Release {version} deleted from host',
+  'Удалить с хоста': 'Delete from host',
+  'Релиз используется активным rollout': 'Release is used by an active rollout',
 }
 export default dict

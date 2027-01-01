@@ -16,7 +16,7 @@ from app.crud.certs import (
 from app.crud.rollouts import get_agent_update_info, reconcile_heartbeat
 from app.crud.settings import get_settings
 from app.crud.state import compile_desired_state
-from app.crud.updates import get_instance_versions
+from app.crud.updates import get_instance_versions, latest_registered_agent_version
 from app.errors import ApiError
 from app.utils.tokens import generate_agent_token, hash_token
 
@@ -196,7 +196,9 @@ def get_info(db: Session, peer: models.Node) -> schemas.AgentInfoResponse:
         )
         .all()
     )
-    versions = get_instance_versions(peer.agent_version)
+    versions = get_instance_versions(
+        peer.agent_version, latest_registered_agent_version(db)
+    )
     return schemas.AgentInfoResponse(
         network=schemas.AgentNetworkInfo(
             id=network.id,

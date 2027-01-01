@@ -140,7 +140,7 @@ def test_agent_info_endpoint_uses_agent_token(
 ):
     monkeypatch.setattr(
         "app.crud.agent.get_instance_versions",
-        lambda version: {
+        lambda version, agent_latest=None: {
             "nebula_installed": "1.12.0",
             "nebula_latest": "1.13.0",
             "nebula_update_available": True,
@@ -219,3 +219,90 @@ def test_agent_info_endpoint_uses_agent_token(
 
     unauthorized = client.get("/api/agent/v1/info")
     assert unauthorized.status_code == 401
+
+
+def test_updates_compare_peers_with_latest_registered_release(
+    client, user_headers, session_factory, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.crud.updates.fetch_latest_nebula_release",
+        lambda: ("1.12.0", None),
+    )
+
+    def fake_binary_info(path, version_args, name):
+        return {
+            "name": name,
+            "installed": "0.7.0" if name == "nebula-agent" else "1.12.0",
+            "sha256": "a" * 64,
+            "size": 1024,
+            "path": str(path),
+        }
+
+    monkeypatch.setattr("app.crud.updates._binary_info", fake_binary_info)
+    monkeypatch.setattr(
+        "app.crud.updates.get_agent_binary_info",
+        lambda: fake_binary_info("agent", [], "nebula-agent"),
+    )
+    with session_factory() as session:
+        ca = models.CA(name="ca", crt="crt", key_encrypted="enc:v1:x", fingerprint="fp")
+        session.add(ca)
+        session.flush()
+        network = models.Network(name="office", cidr="10.50.0.0/16", ca_id=ca.id)
+        session.add(network)
+        session.flush()
+        session.add(
+            models.AgentRelease(
+                version="0.8.2",
+                manifest="{}",
+                signature="sig",
+                manifest_sha256="b" * 64,
+            )
+        )
+        session.add_all(
+            [
+                models.Node(
+                    name="old", ip="10.50.0.2", dns_name="old",
+                    network_id=network.id, status="active", agent_version="0.8.0",
+                ),
+                models.Node(
+                    name="older", ip="10.50.0.3", dns_name="older",
+                    network_id=network.id, status="active", agent_version="0.7.0",
+                ),
+            ]
+        )
+        session.commit()
+
+    resp = client.get("/api/v1/updates", headers=user_headers["admin"])
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["nebula_agent"]["latest"] == "0.8.2"
+    assert body["peers"]["outdated"] == 2
+    assert body["peers"]["up_to_date"] == 0
+
+
+def test_agent_state_and_host_state_are_independent():
+    now = datetime.now(timezone.utc)
+    peer = models.Node(
+        name="hpha",
+        ip="10.50.0.2",
+        dns_name="hpha",
+        status="active",
+        last_seen=now,
+        checkin_interval_seconds=15,
+        agent_status="ok",
+    )
+    assert peer.agent_state == "active"
+    peer.agent_status = "degraded"
+    assert peer.agent_state == "degraded"
+    peer.agent_status = "error"
+    assert peer.agent_state == "error"
+    peer.agent_status = "ok"
+    peer.lighthouse_reachable = True
+    peer.lighthouse_checked_at = now
+    assert peer.host_state == "reachable"
+    peer.lighthouse_reachable = False
+    assert peer.host_state == "unreachable"
+    peer.lighthouse_checked_at = now - timedelta(hours=1)
+    assert peer.host_state == "unknown"
+    peer.last_seen = now - timedelta(seconds=40)
+    assert peer.agent_state == "idle"

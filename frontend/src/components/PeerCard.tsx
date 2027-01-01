@@ -1,6 +1,12 @@
 import type { Group, Network, Peer, Policy, Resource, ResourceGroup, Route } from '../types'
 import { useI18n } from '../i18n'
-import { formatDate, presenceBadgeClass, presenceLabel } from './ui'
+import {
+  agentStateBadgeClass,
+  agentStateLabel,
+  formatDate,
+  hostStateBadgeClass,
+  hostStateLabel,
+} from './ui'
 import {
   policiesForPeer,
   policyDestinationLabel,
@@ -39,14 +45,14 @@ export function PeerCardContent({
       gatewayResources.length > 0 ||
       asGateway.length > 0 ||
       receiving.length > 0
+    const agentState = peer.agent_state ?? peer.presence
+    const hostState = peer.host_state ?? 'unknown'
     const statusText =
-      peer.status === 'active'
-        ? t('активен')
-        : peer.status === 'disabled'
-          ? t('Отключён')
-          : peer.status === 'revoked'
-            ? t('Отозван')
-            : peer.status
+      peer.status === 'disabled'
+        ? t('Отключён')
+        : peer.status === 'revoked'
+          ? t('Отозван')
+          : `${t('Агент')}: ${agentStateLabel(agentState, t)}`
     const osText = peer.os
       ? `${peer.os}${peer.arch ? ` / ${peer.arch}` : ''}${peer.os_version ? ` · ${peer.os_version}` : ''}${peer.kernel_version ? ` · ${t('ядро')} ${peer.kernel_version}` : ''}`
       : '—'
@@ -69,7 +75,13 @@ export function PeerCardContent({
             <div className="muted mono">{peer.ip}</div>
           </div>
           <div>
-            <span className={`badge badge-${peer.status === 'active' ? 'ok' : 'off'}`}>
+            <span
+              className={`badge ${
+                peer.status === 'active'
+                  ? agentStateBadgeClass(agentState)
+                  : 'badge-off'
+              }`}
+            >
               {statusText}
             </span>
             {peer.is_lighthouse ? <span className="badge">lighthouse</span> : null}
@@ -115,11 +127,14 @@ export function PeerCardContent({
             <span>{agentText}</span>
           </div>
           <div className="peer-info-item">
-            <span className="peer-info-label">{t('Доступность')}</span>
+            <span className="peer-info-label">{t('Сеть Nebula')}</span>
             <span>
-              <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
-                {presenceLabel(peer.presence, t)}
+              <span className={`badge ${hostStateBadgeClass(hostState)}`}>
+                {hostStateLabel(hostState, t)}
               </span>
+              {peer.lighthouse_checked_at ? (
+                <span className="muted small"> · {formatDate(peer.lighthouse_checked_at)}</span>
+              ) : null}
             </span>
           </div>
           <div className="peer-info-item wide">
@@ -222,9 +237,21 @@ export function PeerCardContent({
           <div className="muted mono">{peer.ip}</div>
         </div>
         <div>
-          <span className={`badge badge-${peer.status === 'active' ? 'ok' : 'off'}`}>
-            {peer.status}
-          </span>
+          {peer.status !== 'active' ? (
+            <span className="badge badge-off">
+              {peer.status === 'disabled'
+                ? t('Отключён')
+                : peer.status === 'revoked'
+                  ? t('Отозван')
+                  : peer.status}
+            </span>
+          ) : (
+            <span
+              className={`badge ${agentStateBadgeClass(peer.agent_state ?? peer.presence)}`}
+            >
+              {`${t('Агент')}: ${agentStateLabel(peer.agent_state ?? peer.presence, t)}`}
+            </span>
+          )}
           {peer.is_lighthouse ? <span className="badge">lighthouse</span> : null}
           {peer.is_relay ? <span className="badge">relay</span> : null}
         </div>
@@ -272,11 +299,14 @@ export function PeerCardContent({
           {peer.os_version ? ` · ${peer.os_version}` : ''}
           {peer.kernel_version ? ` · ${t('ядро')} ${peer.kernel_version}` : ''}
         </dd>
-        <dt>{t('Доступность')}</dt>
+        <dt>{t('Сеть Nebula')}</dt>
         <dd>
-          <span className={`badge ${presenceBadgeClass(peer.presence)}`}>
-            {presenceLabel(peer.presence, t)}
+          <span className={`badge ${hostStateBadgeClass(peer.host_state ?? 'unknown')}`}>
+            {hostStateLabel(peer.host_state ?? 'unknown', t)}
           </span>
+          {peer.lighthouse_checked_at ? (
+            <span className="muted small"> · {formatDate(peer.lighthouse_checked_at)}</span>
+          ) : null}
         </dd>
         <dt>Last seen</dt>
         <dd>{formatDate(peer.last_seen)}</dd>

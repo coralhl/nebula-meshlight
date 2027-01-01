@@ -222,6 +222,7 @@ def install_platforms(
 
     releases = (
         db.query(models.AgentRelease)
+        .filter(models.AgentRelease.purged_at.is_(None))
         .order_by(
             models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc()
         )
@@ -319,7 +320,10 @@ def download_release_artifact(
 ) -> FileResponse:
     release = (
         db.query(models.AgentRelease)
-        .filter(models.AgentRelease.version == version)
+        .filter(
+            models.AgentRelease.version == version,
+            models.AgentRelease.purged_at.is_(None),
+        )
         .first()
     )
     if not release:

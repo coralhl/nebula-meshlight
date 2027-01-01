@@ -150,9 +150,26 @@ def _base_instance_versions() -> dict:
     return value
 
 
-def get_instance_versions(peer_agent_version: str | None) -> dict:
+def latest_registered_agent_version(db: Session) -> str | None:
+    versions = (
+        db.query(models.AgentRelease.version)
+        .filter(models.AgentRelease.purged_at.is_(None))
+        .all()
+    )
+    latest: str | None = None
+    for (version,) in versions:
+        if latest is None or is_newer(version, latest):
+            latest = version
+    return latest
+
+
+def get_instance_versions(
+    peer_agent_version: str | None, agent_latest: str | None = None
+) -> dict:
     base = dict(_base_instance_versions())
     agent_installed = peer_agent_version
+    if agent_latest:
+        base["agent_latest"] = agent_latest
     agent_latest = base.pop("agent_latest")
     agent_update = is_newer(agent_latest, agent_installed)
     if not agent_installed or not agent_latest:
@@ -185,10 +202,10 @@ def get_updates(db: Session, network_id: int | None = None) -> dict:
         info["update_available"] = is_newer(
             latest_nebula, info.get("installed")
         )
-    agent["latest"] = agent.get("installed")
-    agent["update_available"] = False
+    latest_agent = latest_registered_agent_version(db) or agent.get("installed")
+    agent["latest"] = latest_agent
+    agent["update_available"] = is_newer(latest_agent, agent.get("installed"))
     agent["download_url"] = "/downloads/nebula-agent"
-    latest_agent = agent.get("latest")
 
     peer_query = db.query(models.Node).filter(
         models.Node.status != "revoked"

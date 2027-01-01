@@ -3,7 +3,14 @@ import { Link, useLocation, useOutletContext } from 'react-router-dom'
 import { api } from '../api'
 import type { Group, Peer, Policy, PolicyPreview, PolicyPreviewLink, Resource, ResourceGroup, Route } from '../types'
 import type { LayoutContext } from '../layout'
-import { ErrorBox, Loading, NoNetwork, presenceLabel, useAsync } from '../components/ui'
+import {
+  ErrorBox,
+  Loading,
+  NoNetwork,
+  agentStateLabel,
+  hostStateLabel,
+  useAsync,
+} from '../components/ui'
 import { PeerCardContent } from '../components/PeerCard'
 import { useI18n } from '../i18n'
 
@@ -67,21 +74,31 @@ function rectEdge(from: Point, to: Point, halfW: number, halfH: number): Point {
   return { x: from.x + dx * t, y: from.y + dy * t }
 }
 
-function curvePath(from: Point, to: Point, bend: number, labelT = 0.5) {
+function curvePath(from: Point, to: Point, side = 1, labelT = 0.5) {
   const dx = to.x - from.x
   const dy = to.y - from.y
   const len = Math.hypot(dx, dy) || 1
-  const mx = (from.x + to.x) / 2
-  const my = (from.y + to.y) / 2
   const nx = -dy / len
   const ny = dx / len
-  const cx = mx + nx * bend
-  const cy = my + ny * bend
+  const offset = clamp(len * 0.22, 56, 150) * side
+  const c1x = from.x + dx * 0.33 + nx * offset
+  const c1y = from.y + dy * 0.33 + ny * offset
+  const c2x = from.x + dx * 0.67 + nx * offset
+  const c2y = from.y + dy * 0.67 + ny * offset
   const t = labelT
-  const lx = (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * cx + t * t * to.x
-  const ly = (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * cy + t * t * to.y
+  const omt = 1 - t
+  const lx =
+    omt * omt * omt * from.x +
+    3 * omt * omt * t * c1x +
+    3 * omt * t * t * c2x +
+    t * t * t * to.x
+  const ly =
+    omt * omt * omt * from.y +
+    3 * omt * omt * t * c1y +
+    3 * omt * t * t * c2y +
+    t * t * t * to.y
   return {
-    d: `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`,
+    d: `M ${from.x} ${from.y} C ${c1x} ${c1y} ${c2x} ${c2y} ${to.x} ${to.y}`,
     lx,
     ly,
   }
@@ -466,7 +483,31 @@ export default function MapPage() {
   if (!network) return <NoNetwork />
 
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
-  const onlineCount = map?.activePeers.filter((peer) => peer.online).length ?? 0
+  const peerById = useMemo(
+    () => new Map((map?.activePeers ?? []).map((peer) => [peer.id, peer])),
+    [map],
+  )
+  const agentActive = (peer: Peer | undefined) =>
+    Boolean(peer) && (peer!.agent_state ?? peer!.presence) === 'active'
+  const hostReachable = (peer: Peer | undefined) =>
+    Boolean(peer) &&
+    (peer!.host_state === 'reachable' ||
+      (peer!.is_lighthouse && peer!.host_state === 'unknown' && agentActive(peer)))
+  const policyEdgeStatus = (fromId: number, toId?: number | null) => {
+    const from = peerById.get(fromId)
+    const to = toId != null ? peerById.get(toId) : undefined
+    if (!from) return 'unknown'
+    if (from.host_state === 'unreachable' || (to && to.host_state === 'unreachable')) {
+      return 'unconfirmed'
+    }
+    if (!agentActive(from) || (to && !agentActive(to))) return 'unconfirmed'
+    if (to) {
+      return hostReachable(from) && hostReachable(to) ? 'confirmed' : 'unknown'
+    }
+    return hostReachable(from) ? 'confirmed' : 'unknown'
+  }
+  const onlineCount =
+    map?.activePeers.filter((peer) => (peer.agent_state ?? peer.presence) === 'active').length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const searchMatches = useMemo(() => {
@@ -670,13 +711,18 @@ export default function MapPage() {
                           <span className="legend-dot dot-lighthouse" /> Lighthouse
                           <span className="legend-dot dot-relay" /> Relay
                           <span className="legend-item legend-dash" /> Discovery
-                          <span className="legend-item legend-policy" /> {t('Разрешено политикой')}
+                          <span className="legend-dot dot-online" /> {t('Агент активен')}
+                          <span className="legend-dot dot-host-ok" /> {t('Сеть доступна')}
+                          <span className="legend-dot dot-host-fail" /> {t('Сеть недоступна')}
+                          <span className="legend-item legend-policy legend-policy-confirmed" /> {t('Политика подтверждена')}
+                          <span className="legend-item legend-policy legend-policy-unconfirmed" /> {t('Политика не подтверждена')}
+                          <span className="legend-item legend-policy legend-policy-unknown" /> {t('Политика без данных')}
                           <span className="legend-item legend-route" /> {t('Маршрут')}
                         </span>
                       ) : null}
                       {showLegend ? (
                         <p className="map-legend-note muted small" style={{ margin: 0 }}>
-                          {t('Рёбра политик показывают доступ по настройкам групп, а не подтверждённую связность. Доступность узла смотрите по точке статуса.')}
+                          {t('Точка сверху — доступность агента, точка снизу — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.')}
                         </p>
                       ) : null}
                     </div>
@@ -686,7 +732,7 @@ export default function MapPage() {
                 <div className="map-summary">
                   <span className="map-stat">
                     <span className="legend-dot dot-online" />{' '}
-                    {t('{online} онлайн из {total}', {
+                    {t('{online} агентов активно из {total}', {
                       online: onlineCount,
                       total: map.activePeers.length,
                     })}
@@ -731,14 +777,34 @@ export default function MapPage() {
                 >
                   <defs>
                     <marker
-                      id="arrow-policy"
-                      markerWidth="9"
-                      markerHeight="9"
-                      refX="8"
-                      refY="4.5"
+                      id="arrow-policy-confirmed"
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="4"
                       orient="auto"
                     >
-                      <path d="M0,0 L9,4.5 L0,9 Z" fill="#3b82f6" />
+                      <path d="M0,0 L8,4 L0,8 Z" fill="#3b82f6" />
+                    </marker>
+                    <marker
+                      id="arrow-policy-unconfirmed"
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="4"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L8,4 L0,8 Z" fill="#ef4444" />
+                    </marker>
+                    <marker
+                      id="arrow-policy-unknown"
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="4"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L8,4 L0,8 Z" fill="#98a2b3" />
                     </marker>
                     <marker
                       id="arrow-route"
@@ -815,8 +881,13 @@ export default function MapPage() {
                           const start = rectEdge(from, to, NODE_W / 2 + 4, NODE_H / 2 + 4)
                           const end = rectEdge(to, from, NODE_W / 2 + 9, NODE_H / 2 + 9)
                           const hasReverse = map.policyEdges.has(`${edge.to.id}->${edge.from.id}`)
-                          const bend = 46
-                          const path = curvePath(start, end, bend, hasReverse ? 0.32 : 0.5)
+                          const side = hasReverse
+                            ? edge.from.id < edge.to.id
+                              ? 1
+                              : -1
+                            : 1
+                          const path = curvePath(start, end, side, 0.5)
+                          const availability = policyEdgeStatus(edge.from.id, edge.to.id)
                           const state = edgeState(edge.from.id, edge.to.id)
                           const edgeId = `pol-${edge.from.id}-${edge.to.id}`
                           const selectEdge = (event: { stopPropagation: () => void }) => {
@@ -839,8 +910,8 @@ export default function MapPage() {
                             <g key={edgeId} className="map-edge-interactive">
                               <path
                                 d={path.d}
-                                className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
-                                markerEnd="url(#arrow-policy)"
+                                className={`edge-policy edge-policy-${availability}${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
+                                markerEnd={`url(#arrow-policy-${availability})`}
                                 onClick={selectEdge}
                               >
                                 <title>{edge.labels.join('\n')}</title>
@@ -866,7 +937,7 @@ export default function MapPage() {
                                 width={countWidth}
                                 height={20}
                                 rx={10}
-                                className="map-edge-count-bg"
+                                className={`map-edge-count-bg map-edge-count-bg-${availability}`}
                               />
                               <text y={3.5} textAnchor="middle" className="map-edge-count-text">
                                 {edge.labels.length}
@@ -886,8 +957,8 @@ export default function MapPage() {
                           if (!from || !to) return null
                           const start = rectEdge(from, to, NODE_W / 2 + 4, NODE_H / 2 + 4)
                           const end = rectEdge(to, from, RES_W / 2 + 8, RES_H / 2 + 8)
-                          const bend = 30
-                          const path = curvePath(start, end, bend)
+                          const path = curvePath(start, end, 1, 0.5)
+                          const availability = policyEdgeStatus(edge.from.id, edge.to.via_peer_id)
                           const state = edgeState(edge.from.id, edge.to.via_peer_id)
                           const edgeId = `respol-${edge.from.id}-${edge.to.id}`
                           const selectEdge = (event: { stopPropagation: () => void }) => {
@@ -910,8 +981,8 @@ export default function MapPage() {
                             <g key={edgeId} className="map-edge-interactive">
                               <path
                                 d={path.d}
-                                className={`edge-policy${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
-                                markerEnd="url(#arrow-policy)"
+                                className={`edge-policy edge-policy-${availability}${state}${selectedEdge?.id === edgeId ? ' edge-selected' : ''}`}
+                                markerEnd={`url(#arrow-policy-${availability})`}
                                 onClick={selectEdge}
                               >
                                 <title>{edge.labels.join('\n')}</title>
@@ -937,7 +1008,7 @@ export default function MapPage() {
                                 width={countWidth}
                                 height={20}
                                 rx={10}
-                                className="map-edge-count-bg"
+                                className={`map-edge-count-bg map-edge-count-bg-${availability}`}
                               />
                               <text y={3.5} textAnchor="middle" className="map-edge-count-text">
                                 {edge.labels.length}
@@ -1110,6 +1181,8 @@ export default function MapPage() {
                       if (!pos) return null
                       const roleClass = peerRoleClass(peer)
                       const selected = selectedId === peer.id
+                      const agentState = peer.agent_state ?? peer.presence
+                      const hostState = peer.host_state ?? 'unknown'
                       const meta = peer.is_lighthouse
                         ? 'lighthouse'
                         : peer.is_relay
@@ -1119,7 +1192,7 @@ export default function MapPage() {
                         <g
                           key={peer.id}
                           transform={`translate(${pos.x},${pos.y})`}
-                          className={`map-node map-node-card ${peer.status !== 'active' ? 'node-disabled' : ''} ${
+                          className={`map-node map-node-card node-host-${hostState} ${peer.status !== 'active' ? 'node-disabled' : ''} ${
                             selected ? 'node-selected' : ''
                           }${normalizedQuery && !searchMatchIds.has(peer.id) ? ' node-search-dim' : ''}${
                             normalizedQuery && searchMatchIds.has(peer.id) ? ' node-search-match' : ''
@@ -1158,13 +1231,23 @@ export default function MapPage() {
                             cx={NODE_W / 2 - 16}
                             cy={-NODE_H / 2 + 16}
                             r={5}
-                            className={
-                              peer.presence === 'active'
-                                ? 'status-online'
-                                : peer.presence === 'idle'
-                                  ? 'status-idle'
-                                  : 'status-offline'
-                            }
+                            className={`agent-dot status-${
+                              agentState === 'active'
+                                ? 'online'
+                                : agentState === 'degraded'
+                                  ? 'degraded'
+                                  : agentState === 'error'
+                                    ? 'error'
+                                    : agentState === 'idle'
+                                      ? 'idle'
+                                      : 'offline'
+                            }`}
+                          />
+                          <circle
+                            cx={NODE_W / 2 - 16}
+                            cy={NODE_H / 2 - 14}
+                            r={4.5}
+                            className={`host-dot host-${hostState}`}
                           />
                           <title>
                             {peer.name} · {peer.ip}
@@ -1173,7 +1256,8 @@ export default function MapPage() {
                             {!peer.is_lighthouse && !peer.is_relay && peer.dns_name
                               ? ` · ${peer.dns_name}`
                               : ''}
-                            {` · ${presenceLabel(peer.presence, t)}`}{' '}
+                            {` · ${t('Агент')}: ${agentStateLabel(agentState, t)}`}
+                            {` · ${t('Сеть Nebula')}: ${hostStateLabel(hostState, t)}`}{' '}
                             {peer.hostname ? `· ${peer.hostname}` : ''}
                           </title>
                         </g>

@@ -199,6 +199,32 @@ class Node(Base):
     def online(self) -> bool:
         return self.presence == "active"
 
+    @property
+    def agent_state(self) -> str:
+        """Agent liveness from heartbeat only (does not imply overlay reachability)."""
+        from app.utils.presence import presence_state
+
+        state = presence_state(self.last_seen, self.checkin_interval_seconds)
+        if state == "active":
+            if self.agent_status == "error":
+                return "error"
+            if self.agent_status == "degraded":
+                return "degraded"
+        return state
+
+    @property
+    def host_state(self) -> str:
+        """Overlay reachability of the host from fresh lighthouse probes."""
+        from app.utils.presence import lighthouse_report_fresh
+
+        if self.lighthouse_reachable is None or self.lighthouse_checked_at is None:
+            return "unknown"
+        if not lighthouse_report_fresh(
+            self.lighthouse_checked_at, self.checkin_interval_seconds
+        ):
+            return "unknown"
+        return "reachable" if self.lighthouse_reachable else "unreachable"
+
 
 class Group(Base):
     """Peer group used by policies, routes and setup keys."""
@@ -715,6 +741,7 @@ class AgentRelease(Base):
     created_at = Column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+    purged_at = Column(DateTime(timezone=True), nullable=True)
 
     created_by = relationship("User", foreign_keys=[created_by_id])
 

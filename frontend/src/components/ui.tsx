@@ -188,3 +188,46 @@ export function presenceBadgeClass(presence: string | null | undefined): string 
   if (presence === 'idle') return 'badge-warn'
   return 'badge-off'
 }
+
+export function agentStateLabel(state: string | null | undefined, t: (key: string) => string): string {
+  switch (state) {
+    case 'active':
+      return t('активен')
+    case 'degraded':
+      return t('деградация')
+    case 'error':
+      return t('ошибка')
+    case 'idle':
+      return t('простаивает')
+    case 'offline':
+      return t('офлайн')
+    case 're-enroll':
+      return t('требует переустановки')
+    default:
+      return t('неизвестно')
+  }
+}
+
+export function agentStateBadgeClass(state: string | null | undefined): string {
+  if (state === 'active') return 'badge-ok'
+  if (state === 'degraded' || state === 'idle') return 'badge-warn'
+  if (state === 'error') return 'badge-error'
+  return 'badge-off'
+}
+
+export function hostStateLabel(state: string | null | undefined, t: (key: string) => string): string {
+  switch (state) {
+    case 'reachable':
+      return t('доступен')
+    case 'unreachable':
+      return t('недоступен')
+    default:
+      return t('нет данных')
+  }
+}
+
+export function hostStateBadgeClass(state: string | null | undefined): string {
+  if (state === 'reachable') return 'badge-ok'
+  if (state === 'unreachable') return 'badge-error'
+  return 'badge-off'
+}

@@ -2,8 +2,10 @@
 
 import hashlib
 import math
+import shutil
 from datetime import datetime, timezone
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Query, Session, joinedload
 
 from app import models, schemas
@@ -44,6 +46,7 @@ def serialize_release(release: models.AgentRelease) -> schemas.AgentReleaseOut:
 def list_releases(db: Session) -> list[models.AgentRelease]:
     return (
         db.query(models.AgentRelease)
+        .filter(models.AgentRelease.purged_at.is_(None))
         .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
         .all()
     )
@@ -51,9 +54,49 @@ def list_releases(db: Session) -> list[models.AgentRelease]:
 
 def get_release_or_404(db: Session, release_id: int) -> models.AgentRelease:
     release = db.get(models.AgentRelease, release_id)
-    if not release:
+    if not release or release.purged_at is not None:
         raise ApiError(404, "release_not_found", "Release not found")
     return release
+
+
+def purge_release(db: Session, release: models.AgentRelease) -> None:
+    if release.purged_at is not None:
+        raise ApiError(404, "release_not_found", "Release not found")
+    active = (
+        db.query(models.AgentRollout)
+        .filter(
+            models.AgentRollout.status.in_(("active", "paused")),
+            or_(
+                models.AgentRollout.release_id == release.id,
+                models.AgentRollout.previous_release_id == release.id,
+            ),
+        )
+        .first()
+    )
+    if active is not None:
+        raise ApiError(
+            409,
+            "release_in_use",
+            "Release is used by an active or paused rollout",
+        )
+    root = release_manifest.releases_dir().resolve()
+    path = (root / release.version).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError as exc:
+        raise ApiError(400, "release_invalid", "Invalid release directory") from exc
+    if path.exists():
+        try:
+            shutil.rmtree(path)
+        except OSError as exc:
+            raise ApiError(
+                500,
+                "release_delete_failed",
+                f"Failed to remove release files: {exc}",
+            ) from exc
+    release.purged_at = _now()
+    db.commit()
+    db.refresh(release)
 
 
 def register_release(
@@ -75,6 +118,10 @@ def register_release(
     )
     if existing:
         if existing.manifest_sha256 == digest and existing.signature == signature:
+            if existing.purged_at is not None:
+                existing.purged_at = None
+                db.commit()
+                db.refresh(existing)
             return existing, False
         raise ApiError(
             409,
@@ -109,6 +156,7 @@ def _resolve_previous_release(
 ) -> models.AgentRelease | None:
     return (
         db.query(models.AgentRelease)
+        .filter(models.AgentRelease.purged_at.is_(None))
         .filter(models.AgentRelease.id != release.id)
         .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
         .first()
@@ -485,6 +533,7 @@ def get_agent_update_info(
     elif not only_active:
         release = (
             db.query(models.AgentRelease)
+            .filter(models.AgentRelease.purged_at.is_(None))
             .order_by(models.AgentRelease.created_at.desc(), models.AgentRelease.id.desc())
             .first()
         )

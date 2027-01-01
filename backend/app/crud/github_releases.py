@@ -182,7 +182,12 @@ def list_github_releases(db: Session) -> list[update_schemas.GithubReleaseOut]:
     payload = _github_json(_api_url("/releases?per_page=30"))
     if not isinstance(payload, list):
         raise ApiError(502, "github_unavailable", "GitHub API returned an invalid release list")
-    registered = {version for (version,) in db.query(models.AgentRelease.version).all()}
+    registered = {
+        version
+        for (version,) in db.query(models.AgentRelease.version)
+        .filter(models.AgentRelease.purged_at.is_(None))
+        .all()
+    }
     root = release_manifest.releases_dir()
     result: list[update_schemas.GithubReleaseOut] = []
     for item in payload:

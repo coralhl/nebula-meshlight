@@ -563,6 +563,8 @@ export const api = {
       method: 'POST',
       stepUpToken,
     }),
+  deleteAgentRelease: (id: number, stepUpToken: string) =>
+    request<void>(`/v1/updates/releases/${id}`, { method: 'DELETE', stepUpToken }),
   scanAgentReleases: (stepUpToken: string) =>
     request<AgentReleaseScanResult>('/v1/updates/releases/scan', {
       method: 'POST',

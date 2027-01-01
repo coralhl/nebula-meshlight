@@ -3275,3 +3275,52 @@ textarea:focus-visible {
     min-width: 150px;
   }
 }
+
+/* Status split: agent liveness vs Nebula host reachability */
+.badge-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.badge-error::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-degraded { fill: #f59e0b; stroke: var(--surface); stroke-width: 2; }
+.status-error { fill: #d92d20; stroke: var(--surface); stroke-width: 2; }
+.agent-dot { pointer-events: none; }
+.host-dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.host-dot.host-reachable { fill: #12b76a; }
+.host-dot.host-unreachable { fill: #d92d20; }
+.host-dot.host-unknown { fill: #98a2b3; }
+.map-node-card.node-host-reachable .map-card-bg { stroke: #12b76a; }
+.map-node-card.node-host-unreachable .map-card-bg { stroke: #d92d20; stroke-dasharray: 6 4; }
+.map-node-card.node-host-unknown .map-card-bg { stroke: var(--border); }
+.map-node-card.node-host-unknown.node-disabled .map-card-bg { stroke: var(--border); }
+
+.legend-dot.dot-host-ok { background: #12b76a; }
+.legend-dot.dot-host-fail { background: #d92d20; }
+.legend-item.legend-policy-confirmed { border-top-color: #3b82f6; }
+.legend-item.legend-policy-unconfirmed { border-top-color: #ef4444; border-top-style: dashed; }
+.legend-item.legend-policy-unknown { border-top-color: #98a2b3; border-top-style: dotted; }
+
+.edge-policy.edge-policy-confirmed { stroke: #3b82f6; }
+.edge-policy.edge-policy-unconfirmed {
+  stroke: #ef4444;
+  stroke-dasharray: 7 4;
+  opacity: 0.9;
+}
+.edge-policy.edge-policy-unknown {
+  stroke: #98a2b3;
+  stroke-dasharray: 2 5;
+  opacity: 0.6;
+}
+.map-edge-count-bg.map-edge-count-bg-confirmed { fill: #2563eb; }
+.map-edge-count-bg.map-edge-count-bg-unconfirmed { fill: #d92d20; }
+.map-edge-count-bg.map-edge-count-bg-unknown { fill: #98a2b3; }
+[data-theme='dark'] .map-edge-count-bg.map-edge-count-bg-confirmed { fill: #3b82f6; }
+[data-theme='dark'] .map-edge-count-bg.map-edge-count-bg-unconfirmed { fill: #ef4444; }
+[data-theme='dark'] .map-edge-count-bg.map-edge-count-bg-unknown { fill: #98a2b3; }

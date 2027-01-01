@@ -362,6 +362,25 @@ export default function UpdatesPage() {
     }
   }
 
+  async function handleDeleteRelease(id: number, version: string) {
+    if (!window.confirm(t('Удалить скачанный релиз {version} с хоста?', { version }))) {
+      return
+    }
+    setActionError(null)
+    setNotice(null)
+    setBusy(`delete-${id}`)
+    try {
+      const stepUpToken = await requestStepUp()
+      await api.deleteAgentRelease(id, stepUpToken)
+      setNotice(t('Релиз {version} удалён с хоста', { version }))
+      await Promise.all([reload(), reloadGithubReleases()])
+    } catch (err) {
+      if (!(err instanceof StepUpCancelled)) setActionError(err)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function handleDownloadGithubRelease() {
     if (!selectedGithubTag) return
     setActionError(null)
@@ -787,6 +806,7 @@ export default function UpdatesPage() {
                       <th>Manifest SHA-256</th>
                       <th>{t('Артефактов')}</th>
                       <th>{t('Создан')}</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
@@ -803,6 +823,32 @@ export default function UpdatesPage() {
                         </td>
                         <td>{release.artifacts.length}</td>
                         <td className="small">{formatDate(release.created_at)}</td>
+                        <td className="actions">
+                          <button
+                            className="btn btn-sm btn-danger"
+                            type="button"
+                            disabled={
+                              busy !== null ||
+                              Boolean(
+                                activeRollout &&
+                                  (activeRollout.release_id === release.id ||
+                                    activeRollout.previous_release_id === release.id),
+                              )
+                            }
+                            title={
+                              activeRollout &&
+                              (activeRollout.release_id === release.id ||
+                                activeRollout.previous_release_id === release.id)
+                                ? t('Релиз используется активным rollout')
+                                : undefined
+                            }
+                            onClick={() => void handleDeleteRelease(release.id, release.version)}
+                          >
+                            {busy === `delete-${release.id}`
+                              ? t('Удаление...')
+                              : t('Удалить с хоста')}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -817,7 +863,7 @@ export default function UpdatesPage() {
                 <h2 style={{ margin: 0 }}>{t("Агенты на peer'ах")}</h2>
                 <span className="muted small">
                   {t('Версия пакета: {version}', {
-                    version: updates.nebula_agent.installed ?? '—',
+                    version: updates.nebula_agent.latest ?? updates.nebula_agent.installed ?? '—',
                   })}{'; '}
                   {t('актуально {upToDate}, устарело {outdated}, неизвестно {unknown}', {
                     upToDate: updates.peers.up_to_date,
@@ -962,7 +1008,7 @@ export default function UpdatesPage() {
                 <div className="stat-label">{t('Nebula последняя')}</div>
               </div>
               <div className="stat-card">
-                <div className="stat-value">{updates.nebula_agent.installed ?? '—'}</div>
+                <div className="stat-value">{updates.nebula_agent.latest ?? updates.nebula_agent.installed ?? '—'}</div>
                 <div className="stat-label">{t('Агент (пакет)')}</div>
               </div>
               <div className="stat-card">

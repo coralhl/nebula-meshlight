@@ -1,6 +1,6 @@
 """Update check, signed release and rollout endpoints for the v1 API."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
@@ -84,6 +84,26 @@ def register_release(
             },
         )
     return crud.rollouts.serialize_release(release)
+
+
+@router.delete("/releases/{release_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_release(
+    release_id: int,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_admin_step_up),
+):
+    release = crud.rollouts.get_release_or_404(db, release_id)
+    version = release.version
+    crud.rollouts.purge_release(db, release)
+    crud.audit.record_event(
+        db,
+        user=admin,
+        action="agent_release.delete",
+        object_type="agent_release",
+        object_id=release_id,
+        details={"version": version},
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/releases/scan", response_model=schemas.ReleaseScanResult)

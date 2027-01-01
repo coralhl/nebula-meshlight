@@ -315,3 +315,64 @@ def test_rollout_completes_when_target_reports_target_version(
     done = next(item for item in rollouts if item["id"] == rollout_id)
     assert done["status"] == "completed"
     assert done["progress"] == {"total": 1, "pending": 0, "updated": 1, "failed": 0}
+
+
+def test_release_purge_removes_files_and_checks_active_rollout(
+    client, user_headers, session_factory, monkeypatch, tmp_path
+):
+    private, public_b64 = _keypair()
+    monkeypatch.setenv("NML_RELEASES_DIR", str(tmp_path))
+    monkeypatch.setenv("NML_RELEASE_PUBLIC_KEY", public_b64)
+    for version in ("0.8.0", "0.9.0"):
+        _write_release(tmp_path, version, private)
+    admin = user_headers["admin"]
+    no_step_up = {k: v for k, v in admin.items() if k != "X-Step-Up-Token"}
+    scan = client.post("/api/v1/updates/releases/scan", headers=admin)
+    assert scan.status_code == 200
+    releases = {item["version"]: item for item in scan.json()["releases"]}
+
+    # An active rollout still needs the release files.
+    network_id = _setup_network(session_factory)
+    _create_peer(session_factory, network_id, "a", "10.50.0.2", token="nbat_a")
+    active = client.post(
+        "/api/v1/updates/rollouts",
+        headers=admin,
+        json={"release_id": releases["0.9.0"]["id"], "network_id": network_id},
+    )
+    assert active.status_code == 201
+    denied = client.delete(
+        f"/api/v1/updates/releases/{releases['0.9.0']['id']}", headers=admin
+    )
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "release_in_use"
+
+    # A completed rollout keeps its history, but its downloaded files can be removed.
+    with session_factory() as session:
+        rollout = session.get(models.AgentRollout, active.json()["id"])
+        rollout.status = "completed"
+        session.commit()
+    completed = client.post(
+        "/api/v1/updates/rollouts",
+        headers=admin,
+        json={"release_id": releases["0.8.0"]["id"], "network_id": network_id},
+    )
+    assert completed.status_code == 201
+    rollout_id = completed.json()["id"]
+    with session_factory() as session:
+        rollout = session.get(models.AgentRollout, rollout_id)
+        rollout.status = "completed"
+        session.commit()
+    assert client.delete(
+        f"/api/v1/updates/releases/{releases['0.8.0']['id']}", headers=no_step_up
+    ).status_code == 403
+    purge = client.delete(
+        f"/api/v1/updates/releases/{releases['0.8.0']['id']}", headers=admin
+    )
+    assert purge.status_code == 204, purge.text
+    assert not (tmp_path / "0.8.0").exists()
+    assert (tmp_path / "0.9.0").exists()
+    visible = client.get("/api/v1/updates/releases", headers=admin).json()
+    assert [item["version"] for item in visible] == ["0.9.0"]
+    rollouts = client.get("/api/v1/updates/rollouts", headers=admin).json()
+    history = [item for item in rollouts if item["id"] == rollout_id]
+    assert history and history[0]["release_version"] == "0.8.0"

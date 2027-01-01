@@ -49,6 +49,7 @@ const dict: Record<string, string> = {
   'Пользователь изменён': 'User updated',
   'Пользователь удалён': 'User deleted',
   'Релиз агента зарегистрирован': 'Agent release registered',
+  'Релиз агента удалён': 'Agent release deleted',
   'Сканирование релизов': 'Release scan',
   'Откат rollout': 'Rollout rollback',
   'Rollout приостановлен автоматически': 'Rollout auto-paused',

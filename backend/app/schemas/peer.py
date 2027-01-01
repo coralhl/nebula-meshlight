@@ -17,6 +17,8 @@ from .common import (
 PeerStatus = Literal["pending", "active", "disabled", "revoked"]
 AgentStatus = Literal["ok", "applying", "error", "degraded"]
 Presence = Literal["active", "idle", "offline", "re-enroll", "unknown"]
+AgentState = Literal["active", "idle", "offline", "re-enroll", "unknown", "error", "degraded"]
+HostState = Literal["reachable", "unreachable", "unknown"]
 
 
 class PeerOut(ORMModel):
@@ -34,6 +36,8 @@ class PeerOut(ORMModel):
     last_seen: datetime | None
     online: bool
     presence: Presence
+    agent_state: AgentState
+    host_state: HostState
     checkin_interval_seconds: int | None
     lighthouse_reachable: bool | None
     lighthouse_checked_at: datetime | None
