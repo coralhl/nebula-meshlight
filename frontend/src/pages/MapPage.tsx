@@ -80,7 +80,7 @@ function curvePath(from: Point, to: Point, side = 1, labelT = 0.5) {
   const len = Math.hypot(dx, dy) || 1
   const nx = -dy / len
   const ny = dx / len
-  const offset = clamp(len * 0.22, 56, 150) * side
+  const offset = clamp(len * 0.1, 22, 52) * side
   const c1x = from.x + dx * 0.33 + nx * offset
   const c1y = from.y + dy * 0.33 + ny * offset
   const c2x = from.x + dx * 0.67 + nx * offset
@@ -483,10 +483,7 @@ export default function MapPage() {
   if (!network) return <NoNetwork />
 
   const selectedPeer = data?.peers.find((p) => p.id === selectedId) ?? null
-  const peerById = useMemo(
-    () => new Map((map?.activePeers ?? []).map((peer) => [peer.id, peer])),
-    [map],
-  )
+  const peerById = new Map((map?.activePeers ?? []).map((peer) => [peer.id, peer]))
   const agentActive = (peer: Peer | undefined) =>
     Boolean(peer) && (peer!.agent_state ?? peer!.presence) === 'active'
   const hostReachable = (peer: Peer | undefined) =>
@@ -508,6 +505,8 @@ export default function MapPage() {
   }
   const onlineCount =
     map?.activePeers.filter((peer) => (peer.agent_state ?? peer.presence) === 'active').length ?? 0
+  const hostReachableCount =
+    map?.activePeers.filter((peer) => peer.host_state === 'reachable').length ?? 0
   const enabledPolicies = data?.policies.filter((p) => p.enabled).length ?? 0
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const searchMatches = useMemo(() => {
@@ -711,9 +710,36 @@ export default function MapPage() {
                           <span className="legend-dot dot-lighthouse" /> Lighthouse
                           <span className="legend-dot dot-relay" /> Relay
                           <span className="legend-item legend-dash" /> Discovery
-                          <span className="legend-dot dot-online" /> {t('Агент активен')}
-                          <span className="legend-dot dot-host-ok" /> {t('Сеть доступна')}
-                          <span className="legend-dot dot-host-fail" /> {t('Сеть недоступна')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-active" />
+                            <span className="legend-core legend-core-reachable" />
+                          </span>{' '}
+                          {t('Агент активен · Nebula доступна')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-warn" />
+                            <span className="legend-core legend-core-reachable" />
+                          </span>{' '}
+                          {t('Агент: деградация/простой')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-error" />
+                            <span className="legend-core legend-core-reachable" />
+                          </span>{' '}
+                          {t('Агент: ошибка')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-offline" />
+                            <span className="legend-core legend-core-unknown" />
+                          </span>{' '}
+                          {t('Агент офлайн')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-active" />
+                            <span className="legend-core legend-core-unreachable" />
+                          </span>{' '}
+                          {t('Nebula недоступна')}
+                          <span className="legend-status">
+                            <span className="legend-ring legend-ring-active" />
+                            <span className="legend-core legend-core-unknown" />
+                          </span>{' '}
+                          {t('Nebula: нет данных')}
                           <span className="legend-item legend-policy legend-policy-confirmed" /> {t('Политика подтверждена')}
                           <span className="legend-item legend-policy legend-policy-unconfirmed" /> {t('Политика не подтверждена')}
                           <span className="legend-item legend-policy legend-policy-unknown" /> {t('Политика без данных')}
@@ -722,7 +748,7 @@ export default function MapPage() {
                       ) : null}
                       {showLegend ? (
                         <p className="map-legend-note muted small" style={{ margin: 0 }}>
-                          {t('Точка сверху — доступность агента, точка снизу — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.')}
+                          {t('Внешнее кольцо индикатора — статус агента, внутренний круг — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.')}
                         </p>
                       ) : null}
                     </div>
@@ -734,6 +760,13 @@ export default function MapPage() {
                     <span className="legend-dot dot-online" />{' '}
                     {t('{online} агентов активно из {total}', {
                       online: onlineCount,
+                      total: map.activePeers.length,
+                    })}
+                  </span>
+                  <span className="map-stat">
+                    <span className="legend-dot dot-host-ok" />{' '}
+                    {t('{online} хостов доступно из {total}', {
+                      online: hostReachableCount,
                       total: map.activePeers.length,
                     })}
                   </span>
@@ -880,13 +913,7 @@ export default function MapPage() {
                           if (!from || !to) return null
                           const start = rectEdge(from, to, NODE_W / 2 + 4, NODE_H / 2 + 4)
                           const end = rectEdge(to, from, NODE_W / 2 + 9, NODE_H / 2 + 9)
-                          const hasReverse = map.policyEdges.has(`${edge.to.id}->${edge.from.id}`)
-                          const side = hasReverse
-                            ? edge.from.id < edge.to.id
-                              ? 1
-                              : -1
-                            : 1
-                          const path = curvePath(start, end, side, 0.5)
+                          const path = curvePath(start, end, 1, 0.5)
                           const availability = policyEdgeStatus(edge.from.id, edge.to.id)
                           const state = edgeState(edge.from.id, edge.to.id)
                           const edgeId = `pol-${edge.from.id}-${edge.to.id}`
@@ -1192,7 +1219,7 @@ export default function MapPage() {
                         <g
                           key={peer.id}
                           transform={`translate(${pos.x},${pos.y})`}
-                          className={`map-node map-node-card node-host-${hostState} ${peer.status !== 'active' ? 'node-disabled' : ''} ${
+                          className={`map-node map-node-card ${peer.status !== 'active' ? 'node-disabled' : ''} ${
                             selected ? 'node-selected' : ''
                           }${normalizedQuery && !searchMatchIds.has(peer.id) ? ' node-search-dim' : ''}${
                             normalizedQuery && searchMatchIds.has(peer.id) ? ' node-search-match' : ''
@@ -1227,28 +1254,13 @@ export default function MapPage() {
                           <text x={-NODE_W / 2 + 60} y={23} className="map-node-meta">
                             {truncate(meta, 22)}
                           </text>
-                          <circle
-                            cx={NODE_W / 2 - 16}
-                            cy={-NODE_H / 2 + 16}
-                            r={5}
-                            className={`agent-dot status-${
-                              agentState === 'active'
-                                ? 'online'
-                                : agentState === 'degraded'
-                                  ? 'degraded'
-                                  : agentState === 'error'
-                                    ? 'error'
-                                    : agentState === 'idle'
-                                      ? 'idle'
-                                      : 'offline'
-                            }`}
-                          />
-                          <circle
-                            cx={NODE_W / 2 - 16}
-                            cy={NODE_H / 2 - 14}
-                            r={4.5}
-                            className={`host-dot host-${hostState}`}
-                          />
+                          <g
+                            transform={`translate(${NODE_W / 2 - 18} ${-NODE_H / 2 + 18})`}
+                            className="node-status-indicator"
+                          >
+                            <circle r={9} className={`agent-ring agent-ring-${agentState}`} />
+                            <circle r={4.2} className={`host-core host-${hostState}`} />
+                          </g>
                           <title>
                             {peer.name} · {peer.ip}
                             {peer.is_lighthouse ? ' · lighthouse' : ''}

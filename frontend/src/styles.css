@@ -3289,17 +3289,53 @@ textarea:focus-visible {
   border-radius: 50%;
   background: currentColor;
 }
-.status-degraded { fill: #f59e0b; stroke: var(--surface); stroke-width: 2; }
-.status-error { fill: #d92d20; stroke: var(--surface); stroke-width: 2; }
-.agent-dot { pointer-events: none; }
-.host-dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
-.host-dot.host-reachable { fill: #12b76a; }
-.host-dot.host-unreachable { fill: #d92d20; }
-.host-dot.host-unknown { fill: #98a2b3; }
-.map-node-card.node-host-reachable .map-card-bg { stroke: #12b76a; }
-.map-node-card.node-host-unreachable .map-card-bg { stroke: #d92d20; stroke-dasharray: 6 4; }
-.map-node-card.node-host-unknown .map-card-bg { stroke: var(--border); }
-.map-node-card.node-host-unknown.node-disabled .map-card-bg { stroke: var(--border); }
+.node-status-indicator { pointer-events: none; }
+.agent-ring {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.agent-ring-active { stroke: #12b76a; }
+.agent-ring-degraded,
+.agent-ring-idle { stroke: #f59e0b; }
+.agent-ring-error { stroke: #d92d20; }
+.agent-ring-offline,
+.agent-ring-unknown,
+.agent-ring-re-enroll { stroke: #98a2b3; stroke-dasharray: 3 2; }
+.host-core { stroke: var(--surface); stroke-width: 1.4; }
+.host-core.host-reachable { fill: #12b76a; }
+.host-core.host-unreachable { fill: #d92d20; }
+.host-core.host-unknown { fill: #98a2b3; }
+
+.legend-status {
+  position: relative;
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-right: 2px;
+  vertical-align: -3px;
+}
+.legend-status .legend-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #98a2b3;
+  box-sizing: border-box;
+}
+.legend-status .legend-ring-active { border-color: #12b76a; }
+.legend-status .legend-ring-warn { border-color: #f59e0b; }
+.legend-status .legend-ring-error { border-color: #d92d20; }
+.legend-status .legend-ring-offline { border-color: #98a2b3; border-style: dashed; }
+.legend-status .legend-core {
+  position: absolute;
+  inset: 4.5px;
+  border-radius: 50%;
+  background: #98a2b3;
+}
+.legend-status .legend-core-reachable { background: #12b76a; }
+.legend-status .legend-core-unreachable { background: #d92d20; }
+.legend-status .legend-core-unknown { background: #98a2b3; }
 
 .legend-dot.dot-host-ok { background: #12b76a; }
 .legend-dot.dot-host-fail { background: #d92d20; }

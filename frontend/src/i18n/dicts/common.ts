@@ -229,5 +229,14 @@ const dict: Record<string, string> = {
   'Релиз {version} удалён с хоста': 'Release {version} deleted from host',
   'Удалить с хоста': 'Delete from host',
   'Релиз используется активным rollout': 'Release is used by an active rollout',
+  'Агент активен · Nebula доступна': 'Agent active · Nebula reachable',
+  'Агент: деградация/простой': 'Agent: degraded/idle',
+  'Агент: ошибка': 'Agent: error',
+  'Агент офлайн': 'Agent offline',
+  'Nebula недоступна': 'Nebula unreachable',
+  'Nebula: нет данных': 'Nebula: unknown',
+  '{online} хостов доступно из {total}': '{online} hosts reachable out of {total}',
+  'Внешнее кольцо индикатора — статус агента, внутренний круг — доступность хоста в сети Nebula. Цвет и пунктир policy-рёбер показывают, подтверждена ли связность.':
+    'Outer ring shows agent status, inner circle shows host reachability in the Nebula network. Policy edge color and dash show whether connectivity is confirmed.',
 }
 export default dict
